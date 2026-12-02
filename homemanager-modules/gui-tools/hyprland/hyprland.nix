@@ -52,6 +52,7 @@
           };
           misc.key_press_enables_dpms = true;
           dwindle.preserve_split = true;
+          dwindle.force_split = 2;
           animations.enabled = true;
         };
         env = [

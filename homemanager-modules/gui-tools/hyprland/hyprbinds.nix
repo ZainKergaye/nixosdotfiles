@@ -29,14 +29,14 @@ in
         _args = [
           "SUPER + mouse:273"
           (inline "hl.dsp.window.resize()")
-          { drag = true; }
+          { mouse = true; }
         ];
       }
       {
         _args = [
           "SUPER + mouse:272"
           (inline "hl.dsp.window.drag()")
-          { drag = true; }
+          { mouse = true; }
         ];
       }
       (bind "mouse:275" ''hl.dsp.focus({ workspace = "m-1" })'')

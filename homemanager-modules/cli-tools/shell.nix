@@ -4,7 +4,8 @@
   pkgs,
   hostName,
   ...
-}: let
+}:
+let
   dotfilesDir = "/home/${config.variables.username}/.dotfiles";
   myAliases = {
     la = "ls -la";
@@ -36,17 +37,13 @@
       ''
     );
   };
-in {
+in
+{
   home.packages = with pkgs; [
-    comma
     zoxide
     trashy
   ];
   programs = {
-    nix-index = {
-      enable = true;
-      enableZshIntegration = true;
-    };
     zoxide = {
       enable = true;
       enableZshIntegration = true;
