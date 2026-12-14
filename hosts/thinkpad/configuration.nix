@@ -17,13 +17,28 @@
     #networkmanager.dns = "none";
     useDHCP = false;
     dhcpcd.enable = false;
-    wg-quick.interfaces.wg0.configFile = "/home/khabib/.dotfiles/secrets/thinkpad.conf";
+    wg-quick.interfaces.wg0.configFile = config.sops.secrets."wireguard/thinkpad".path;
     # nameservers = [
     #   "10.0.0.229" # NOTE: I'm not sure how this should work on other networks too
     #   "1.1.1.1"
     #   "1.0.0.1"
     #   "8.8.8.8"
     # ];
+  };
+
+  sops = {
+    age.keyFile = "/home/khabib/.config/sops/age/keys.txt";
+    defaultSopsFile = ../../secrets/credentials.yaml;
+    secrets."wireguard/thinkpad" = {
+      key = "thinkpad_wireguard";
+      owner = "root";
+      group = "root";
+      mode = "0400";
+    };
+  };
+  systemd.services.wg-quick-wg0 = {
+    requires = [ "sops-nix.service" ];
+    after = [ "sops-nix.service" ];
   };
 
   services.blueman.enable = true;

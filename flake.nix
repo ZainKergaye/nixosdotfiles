@@ -21,6 +21,11 @@
       url = "github:nix-community/home-manager?ref=6d25edfbd109bd6c0bb950a2fb6c37141795e3f1"; # NOTE: Remove later
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   nixConfig = {
@@ -65,6 +70,7 @@
             ./hosts/${hostName}/configuration.nix
             ./variables.nix
             ./nixos-modules
+            inputs.sops-nix.nixosModules.sops
             home-manager.nixosModules.home-manager
             {
               home-manager.extraSpecialArgs = { inherit inputs headless hostName; };

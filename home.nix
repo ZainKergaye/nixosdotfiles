@@ -2,12 +2,14 @@
   config,
   inputs,
   lib,
+  pkgs,
   ...
 }: {
   imports = [
     ./homemanager-modules
     ./variables.nix
     inputs.nix-colors.homeManagerModules.default
+    inputs.sops-nix.homeManagerModules.sops
   ];
 
   # Home Manager needs a bit of information about you and the paths it should
@@ -43,6 +45,55 @@
 
   home.sessionVariables = {
     EDITOR = config.variables.editor;
+  };
+
+  sops = {
+    age.keyFile = "${config.home.homeDirectory}/.config/sops/age/keys.txt";
+    defaultSopsFile = ./secrets/credentials.yaml;
+    secrets = {
+      "ssh/id_ed25519" = {
+        key = "ssh_id_ed25519";
+        path = "${config.home.homeDirectory}/.ssh/id_ed25519";
+        mode = "0400";
+      };
+      "ssh/merge_key" = {
+        key = "ssh_merge_key";
+        path = "${config.home.homeDirectory}/.ssh/merge_key";
+        mode = "0400";
+      };
+      "ssh/merge_key-cert.pub" = {
+        key = "ssh_merge_key_cert";
+        path = "${config.home.homeDirectory}/.ssh/merge_key-cert.pub";
+        mode = "0400";
+      };
+      gpg-secret-key = {
+        key = "gpg_secret_key";
+        mode = "0400";
+      };
+      gpg-ownertrust = {
+        key = "gpg_ownertrust";
+        mode = "0400";
+      };
+      gpg-revocation-cert = {
+        key = "gpg_revocation_cert";
+        path = "${config.home.homeDirectory}/.gnupg/openpgp-revocs.d/26DCF307C8C69A57ADC6B4CA6F42A182505C7EC1.rev";
+        mode = "0400";
+      };
+    };
+  };
+
+  systemd.user.services.sops-import-gpg-key = {
+    Unit = {
+      Description = "Import the SOPS-managed GPG secret key";
+      Requires = [ "sops-nix.service" ];
+      After = [ "sops-nix.service" ];
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.gnupg}/bin/gpg --batch --import ${config.sops.secrets.gpg-secret-key.path}";
+      ExecStartPost = "${pkgs.gnupg}/bin/gpg --import-ownertrust ${config.sops.secrets.gpg-ownertrust.path}";
+    };
+    Install.WantedBy = [ "default.target" ];
   };
 
   programs.home-manager.enable = true;
