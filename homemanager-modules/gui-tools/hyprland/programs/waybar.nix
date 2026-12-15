@@ -6,6 +6,15 @@
 }:
 let
   palette = config.colorScheme.palette;
+  waybarPackage = pkgs.waybar.overrideAttrs (_: {
+    version = "0.16.0";
+    src = pkgs.fetchFromGitHub {
+      owner = "Alexays";
+      repo = "Waybar";
+      rev = "1b6b802";
+      hash = "1ilqic487kcxx8bx92hxr03vnwgw7l2nhvn1nx9dnmxfg935lw4q";
+    };
+  });
 in
 {
   config = lib.mkIf config.hyprland-hm-config.enable {
@@ -20,13 +29,14 @@ in
       };
       Service = {
         Type = "simple";
-        ExecStart = "${lib.getExe' pkgs.waybar "waybar"}";
+        ExecStart = "${lib.getExe' waybarPackage "waybar"}";
         Restart = "always";
       };
     };
 
     programs.waybar = {
       enable = true;
+      package = waybarPackage;
 
       systemd.enable = false;
 
