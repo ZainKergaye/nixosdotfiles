@@ -12,7 +12,7 @@ let
       owner = "Alexays";
       repo = "Waybar";
       rev = "1b6b802";
-      hash = "1ilqic487kcxx8bx92hxr03vnwgw7l2nhvn1nx9dnmxfg935lw4q";
+      hash = "sha256-mHBaRnquV9tSt8FuaAU9/HG7B8gditQX6p3NgwiLmMY=";
     };
   });
 in
