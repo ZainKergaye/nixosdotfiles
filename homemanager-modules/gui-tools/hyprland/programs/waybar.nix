@@ -42,188 +42,75 @@ in
 
       style = ''
         * {
-        min-height: 0;
-        font-family: IBM Plex Mono;
-        font-size: 16px;
-        font-weight: 500;
+          min-height: 0;
+          font-family: IBM Plex Mono;
+          font-size: 16px;
+          font-weight: 500;
         }
 
         window#waybar {
-        transition-property: background-color;
-        transition-duration: 0.5s;
-        background-color: rgba(24, 24, 37, 0.6);
+          background: transparent;
         }
 
         window#waybar.hidden {
-        opacity: 0.5;
+          opacity: 0.5;
         }
 
-        #workspaces {
-        background-color: transparent;
+        .modules-left, .modules-center, .modules-right {
+          background-color: alpha(#${palette.base00}, 0.94);
+          border: 2px solid #${palette.base0E};
+          border-radius: 10px;
+          margin: 2px 4px 0;
+          padding: 0 5px;
         }
 
         #workspaces button {
-        all: initial;
-        min-width: 0;
-        box-shadow: inset 0 -3px transparent;
-        padding: 2px 10px;
-        min-height: 0;
-        margin: 4px 4px;
-        border-radius: 8px;
-        background-color: #181825;
-        color: #${palette.base0D};
+          all: initial;
+          padding: 0 9px;
+          margin: 2px 2px;
+          border-radius: 6px;
+          color: #${palette.base0D};
         }
 
         #workspaces button:hover {
-        box-shadow: inherit;
-        text-shadow: inherit;
-        color: #1e1e2e;
-        background-color: #${palette.base0D};
+          background-color: #${palette.base02};
+          color: #${palette.base05};
         }
 
         #workspaces button.active {
-        color: #1e1e2e;
-        background-color: #${palette.base05};
+          background-color: #${palette.base0E};
+          color: #${palette.base00};
         }
 
         #workspaces button.urgent {
-        background-color: #${palette.base08};
+          background-color: #${palette.base08};
+          color: #${palette.base00};
         }
 
-        #network,
-        #clock,
-        #pulseaudio,
-        #custom-logo,
-        #custom-power,
-        #custom-spotify,
-        #cpu,
-        #tray,
-        #memory,
-        #idle_inhibitor,
-        #privacy,
-        #window {
-        min-height: 0;
-        padding: 2px 10px;
-        border-radius: 8px;
-        margin: 4px 4px;
-        background-color: #${palette.base01};
-        color: #${palette.base05};
+        #custom-logo, #clock, #privacy, #battery, #tray,
+        #custom-power, #idle_inhibitor {
+          padding: 0 8px;
+          color: #${palette.base05};
         }
 
-        #battery {
-        min-height: 0;
-        padding: 2px 10px;
-        border-radius: 8px;
-        margin: 4px 4px;
-        background-color: #${palette.base01};
-        color: #${palette.base05};
-        }
-
-        #battery.warning {
-        background-color: #${palette.base0A};
-        color: #${palette.base01};
-        }
-
-        #battery.critical {
-        background-color: #${palette.base08};
-        color: #${palette.base01};
-        }
-
-        #battery.charging {
-        background-color: #${palette.base0B};
-        color: #${palette.base01};
-        }
-
-        #battery.critical:not(.charging) {
-        background-color: #${palette.base08};
-        color: #${palette.base01};
-        animation-name: blink;
-        animation-duration: 0.5s;
-        animation-timing-function: linear;
-        animation-iteration-count: infinite;
-        animation-direction: alternate;
-        }
-
-        #battery.plugged {
-        background-color: #${palette.base00};
-        }
-
-        #custom-sep {
-        padding: 0;
-        color: #${palette.base04};
-        }
-
-        window#waybar.empty #window {
-        background-color: transparent;
-        }
-
-        #cpu {
-        color: #94e2d5;
-        }
-
-        #memory {
-        color: #cba6f7;
-        }
-
-        #clock {
-        color: #${palette.base07};
-        }
-
-        #clock.simpleclock {
-        color: #${palette.base09};
-        }
-
-        #window {
-        color: #${palette.base0B};
-        }
-
-        #pulseaudio {
-        color: #${palette.base05};
-        }
-
-        #pulseaudio.muted {
-        color: #${palette.base09};
-        }
-
-        #custom-logo {
-        color: #89b4fa;
-        }
-
-        #custom-power {
-        color: #${palette.base08};
-        padding-right: 5px;
-        font-size: 14px;
-        }
-
-        @keyframes blink {
-        to {
-        background-color: #${palette.base08};
-        color: #181825;
-        }
-        }
+        #custom-logo { color: #${palette.base0D}; }
+        #clock { color: #${palette.base05}; }
+        #battery { color: #${palette.base0B}; }
+        #battery.warning { color: #${palette.base0A}; }
+        #battery.critical:not(.charging) { color: #${palette.base08}; }
+        #battery.charging { color: #${palette.base0B}; }
+        #custom-power { color: #${palette.base08}; }
+        #idle_inhibitor.activated { color: #${palette.base0A}; }
+        #idle_inhibitor.deactivated { color: #${palette.base03}; }
+        #privacy-item.screenshare { color: #${palette.base0F}; }
+        #privacy-item.audio-in { color: #${palette.base0A}; }
+        #privacy-item.location { color: #${palette.base0D}; }
 
         tooltip {
-        border-radius: 8px;
-        }
-
-        #idle_inhibitor.activated {
-        color: #${palette.base0A};
-        }
-
-        #idle_inhibitor.deactivated {
-        color: #${palette.base02};
-        }
-
-        #privacy-item.screenshare {
-        color: #${palette.base0F};
-        }
-
-        #privacy-item.audio-in {
-        color: #${palette.base0A};
-        }
-
-        #privacy-item.location {
-        color: #${palette.base0D};
+          background-color: #${palette.base00};
+          color: #${palette.base05};
+          border: 1px solid #${palette.base0E};
+          border-radius: 10px;
         }
       '';
 
@@ -245,10 +132,8 @@ in
         ];
 
         "modules-center" = [
-          "custom/sep"
           "clock#simpleclock"
           "privacy"
-          "custom/sep"
         ];
 
         "modules-right" = [

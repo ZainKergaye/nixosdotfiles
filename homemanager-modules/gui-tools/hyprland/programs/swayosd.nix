@@ -4,8 +4,35 @@
   config,
   ...
 }:
+let
+  palette = config.colorScheme.palette;
+in
 {
   config = lib.mkIf config.hyprland-hm-config.enable {
+    xdg.configFile."swayosd/style.css".text = ''
+      window {
+        background: alpha(#${palette.base00}, 0.94);
+        border: 2px solid #${palette.base0E};
+        border-radius: 10px;
+      }
+
+      image, label {
+        color: #${palette.base05};
+      }
+
+      progressbar trough {
+        background: #${palette.base02};
+        border-radius: 4px;
+        min-height: 10px;
+      }
+
+      progressbar progress {
+        background: #${palette.base0E};
+        border-radius: 4px;
+        min-height: 10px;
+      }
+    '';
+
     systemd.user.services.swayosd-server = {
       Unit = {
         Description = "swayosd-server";
