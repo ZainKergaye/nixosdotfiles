@@ -1,11 +1,58 @@
-# NixOS config
+# NixOS dotfiles
 
-This is my NixOS config, I daily drive it with multiple machines. Contains a configuration
-for NixOS and Home-Manager using [Flakes](https://nixos.wiki/wiki/Flakes), Hyprland, Kitty,
-Zsh, and so many more programs.
+![Desktop banner showing the clock and weather](./media/desktop-banner.png)
 
-# Previews
+Personal NixOS and Home Manager configurations for a Hyprland laptop and a headless ASUS host, managed with flakes.
 
-![Screenshot](./media/screenshot.png)
+## Desktop
 
-![Screenshot two](./media/screenshot_2.png)
+The ThinkPad configuration includes:
+
+- **Hyprland** with Waybar, Anyrun, Hyprlock, Dunst, and SwayOSD.
+- A **desktop HUD** with a clock, weather, GitHub contributions, and recent pull requests.
+- **Kitty**, Zsh, tmux, and a custom Nixvim configuration.
+- **Waypaper Engine** for wallpapers, and a Catppuccin Macchiato palette through nix-colors.
+
+The GitHub widget uses the account authenticated with `gh auth login`. Weather uses an approximate IP-based location.
+
+### Current desktop
+
+![Hyprland desktop with weather, clock, visualizer, and GitHub activity](./media/desktop.png)
+
+Pull request details are hidden in the screenshot.
+
+### Earlier previews
+
+These screenshots show an earlier version of the desktop; the current bar, launcher, and widgets have since changed.
+
+![Earlier desktop with terminal, visualizer, and music player](./media/screenshot.png)
+
+![Earlier desktop with editor and browser](./media/screenshot_2.png)
+
+## Hosts
+
+| Host | Configuration |
+| --- | --- |
+| `thinkpad` | ThinkPad T480 desktop with Hyprland |
+| `asus` | Headless ASUS system |
+
+## Repository layout
+
+- `flake.nix` — flake inputs and host definitions.
+- `hosts/` — per-host system and hardware configuration.
+- `system/` and `nixos-modules/` — shared NixOS modules.
+- `home.nix` and `homemanager-modules/` — user applications and desktop configuration.
+- `asus/` — ASUS-specific services and configuration.
+- `secrets/` — SOPS-encrypted configuration.
+
+## Apply changes
+
+From the repository root, rebuild the intended host:
+
+```sh
+sudo nixos-rebuild switch --flake .#thinkpad
+# or
+sudo nixos-rebuild switch --flake .#asus
+```
+
+These configurations contain machine-specific hardware, user, network, and SOPS settings. Review and adapt them before using them on another machine.
