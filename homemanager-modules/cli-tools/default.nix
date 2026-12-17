@@ -5,7 +5,8 @@
   lib,
   headless,
   ...
-}: {
+}:
+{
   imports = [
     ./git.nix
     ./tmux.nix
@@ -23,5 +24,6 @@
     onefetch
     cbonsai
     yazi
+    gh
   ];
 }

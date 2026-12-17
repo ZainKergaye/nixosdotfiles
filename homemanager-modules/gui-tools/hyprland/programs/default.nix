@@ -9,6 +9,7 @@
     ./anyrun.nix
     ./idle.nix
     ./dunst.nix
+    ./desktop-hud.nix
     ./waybar.nix
     ./wlogout.nix
     ./pyprland.nix
