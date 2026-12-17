@@ -44,6 +44,8 @@
   };
 
   services.blueman.enable = true;
+  # throttled uses UPower to detect changes between AC and battery power.
+  services.upower.enable = true;
   hardware.bluetooth = {
     enable = true;
     powerOnBoot = true;
