@@ -34,8 +34,8 @@ in
           inactive_opacity = 0.9;
           blur = {
             enabled = true;
-            size = 3;
-            passes = 2;
+            size = 5;
+            passes = 3;
             vibrancy = 0.1696;
             ignore_opacity = true;
           };
@@ -89,8 +89,8 @@ in
         package = pkgs.cantarell-fonts;
       };
       iconTheme = {
-        name = "MoreWaita";
-        package = pkgs.morewaita-icon-theme;
+        name = "Papirus-Dark";
+        package = pkgs.papirus-icon-theme;
       };
       theme = {
         name = "Breeze-Dark";

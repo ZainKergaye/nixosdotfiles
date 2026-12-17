@@ -14,10 +14,12 @@ lib.mkIf (!headless) {
     };
     themeFile = "Elemental";
     settings = {
+      background_opacity = "0.78";
       wayland_titlebar_color = "system";
       sync_to_monitor = "yes";
       disable_ligatures = "never";
       enable_audio_bell = "no";
+      remember_window_size = "no";
     };
   };
 }

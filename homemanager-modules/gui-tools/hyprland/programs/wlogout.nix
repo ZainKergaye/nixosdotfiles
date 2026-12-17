@@ -7,6 +7,13 @@
   palette = config.colorScheme.palette;
 in {
   config = lib.mkIf config.hyprland-hm-config.enable {
+    wayland.windowManager.hyprland.settings.layer_rule = [
+      {
+        match.namespace = "^logout_dialog$";
+        animation = "popin 50%";
+      }
+    ];
+
     programs.wlogout = {
       enable = true;
       layout = [
@@ -49,71 +56,41 @@ in {
       ];
 
       style = ''
-                * {
-        font-family: IBM Plex Mono;
-                  background-image: none;
-                  transition: 20ms;
-                }
+        * {
+          font-family: IBM Plex Mono;
+          background-image: none;
+          transition: 120ms;
+        }
 
-              window {
-                background-color: rgba(12,12,12,0.5);
-              }
+        window {
+          background-color: transparent;
+        }
 
-              button {
+        button {
           color: #${palette.base05};
-                 font-size:20px;
+          font-size: 20px;
+          background-color: #${palette.base00};
+          background-repeat: no-repeat;
+          background-position: center;
+          background-size: 25%;
+          border: 2px solid #${palette.base0E};
+          border-radius: 10px;
+          margin: 10px;
+        }
 
-                 background-repeat: no-repeat;
-                 background-position: center;
-                 background-size: 25%;
+        button:hover, button:focus, button:active {
+          background-color: #${palette.base02};
+          border-color: #${palette.base0D};
+        }
 
-                  border: 3px solid #${palette.base0D};
-                 background-color: #${palette.base02};
-                  box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.2), 0 6px 20px 0 rgba(0, 0, 0, 0.19);
-              }
-
-          button:focus,
-                   button:active {
-          color: #${palette.base05};
-                 background-color: #${palette.base00};
-          border: 3px solid #${palette.base0D};
-                   }
-
-                 /*
-                    -----------------------------------------------------
-                    Buttons
-                    -----------------------------------------------------
-                  */
-
-          #lock,#logout,#suspend,#hibernate,#shutdown,#reboot {
-            margin: 10px;
-            border-radius: 10px;
-          }
-
-          #lock {
-                  background-image: image(url("icons/lock.png"));
-          }
-
-          #logout {
-                  background-image: image(url("icons/logout.png"));
-          }
-
-          #suspend {
-                  background-image: image(url("icons/suspend.png"));
-          }
-
-          #hibernate {
-                  background-image: image(url("icons/hibernate.png"));
-          }
-
-          #shutdown {
-                  background-image: image(url("icons/shutdown.png"));
-          }
-
-          #reboot {
-                  background-image: image(url("icons/reboot.png"));
-          }
+        #lock { background-image: image(url("icons/lock.png")); }
+        #logout { background-image: image(url("icons/logout.png")); }
+        #suspend { background-image: image(url("icons/suspend.png")); }
+        #hibernate { background-image: image(url("icons/hibernate.png")); }
+        #shutdown { background-image: image(url("icons/shutdown.png")); }
+        #reboot { background-image: image(url("icons/reboot.png")); }
       '';
+
     };
 
     xdg.configFile."wlogout/icons" = {

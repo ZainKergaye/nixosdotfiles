@@ -19,7 +19,7 @@ in {
           offset = "5x15";
           origin = "top-right";
 
-          frame_color = "#${palette.base04}";
+          frame_color = "#${palette.base0E}";
           frame_width = 2;
 
           separator_height = 6;
@@ -30,33 +30,33 @@ in {
           alignment = "left";
           vertical_alignment = "center";
 
-          font = "Hack Nerd Font Mono 10";
+          font = "IBM Plex Mono 10";
 
           idle_threshold = "10m";
 
           enable_recursive_icon_lookup = true;
-          icon_theme = "Adwaita, Papirus, Papirus-Dark";
+          icon_theme = "Papirus-Dark, Papirus, Adwaita";
           icon_position = "right";
         };
 
         urgency_low = {
-          background = "#${palette.base04}";
+          background = "#${palette.base00}";
           foreground = "#${palette.base05}";
-          frame_color = "#${palette.base0D}";
+          frame_color = "#${palette.base0E}";
           timeout = 5;
         };
 
         urgency_normal = {
           background = "#${palette.base00}";
           foreground = "#${palette.base05}";
-          frame_color = "#${palette.base04}";
+          frame_color = "#${palette.base0E}";
           timeout = 10;
         };
 
         urgency_critical = {
-          background = "#${palette.base0F}";
-          foreground = "#${palette.base04}";
-          frame_color = "#${palette.base09}";
+          background = "#${palette.base00}";
+          foreground = "#${palette.base05}";
+          frame_color = "#${palette.base08}";
           timeout = 10;
         };
       };

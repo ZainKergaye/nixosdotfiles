@@ -43,8 +43,8 @@ in
       style = ''
         * {
           min-height: 0;
-          font-family: IBM Plex Mono;
-          font-size: 16px;
+          font-family: "JetBrainsMono Nerd Font";
+          font-size: 14px;
           font-weight: 500;
         }
 
@@ -58,7 +58,7 @@ in
 
         .modules-left, .modules-center, .modules-right {
           background-color: alpha(#${palette.base00}, 0.94);
-          border: 2px solid #${palette.base0E};
+          border: none;
           border-radius: 10px;
           margin: 2px 4px 0;
           padding: 0 5px;
@@ -66,8 +66,9 @@ in
 
         #workspaces button {
           all: initial;
-          padding: 0 9px;
-          margin: 2px 2px;
+          min-width: 20px;
+          padding: 0;
+          margin: 5px 2px;
           border-radius: 6px;
           color: #${palette.base0D};
         }
@@ -95,7 +96,7 @@ in
 
         #custom-logo { color: #${palette.base0D}; }
         #clock { color: #${palette.base05}; }
-        #battery { color: #${palette.base0B}; }
+        #battery { color: #${palette.base05}; }
         #battery.warning { color: #${palette.base0A}; }
         #battery.critical:not(.charging) { color: #${palette.base08}; }
         #battery.charging { color: #${palette.base0B}; }
@@ -119,7 +120,7 @@ in
         "on-sigusr2" = "hide";
         layer = "top";
         position = "top";
-        height = 33;
+        height = 28;
         spacing = 2;
         exclusive = true;
         "gtk-layer-shell" = true;
@@ -142,8 +143,11 @@ in
           "group/poweroptions"
         ];
 
+        "hyprland/workspaces".tooltip = false;
+
         tray = {
           "show-passive-items" = true;
+          "icon-size" = 16;
           spacing = 10;
         };
 
@@ -230,7 +234,17 @@ in
 
         "custom/power" = {
           tooltip = false;
-          "on-click" = "${lib.getExe pkgs.wlogout} -p layer-shell";
+          "on-click" = lib.getExe (pkgs.writeShellApplication {
+            name = "open-power-menu";
+            runtimeInputs = [ config.wayland.windowManager.hyprland.package pkgs.jq pkgs.wlogout ];
+            text = ''
+              monitor=$(hyprctl monitors -j | jq -er '.[] | select(.focused) | if (.transform % 2) == 1 then [.height, .width, .scale] else [.width, .height, .scale] end | "\(.[0] / .[2] | floor) \(.[1] / .[2] | floor)"')
+              read -r width height <<< "$monitor"
+              horizontal=$(( (width > 560 ? width - 560 : 0) / 2 ))
+              vertical=$(( (height > 300 ? height - 300 : 0) / 2 ))
+              exec wlogout -p layer-shell -n -b 3 -L "$horizontal" -R "$horizontal" -T "$vertical" -B "$vertical"
+            '';
+          });
           format = "⏻ ";
         };
 

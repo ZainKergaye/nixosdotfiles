@@ -5,6 +5,7 @@
   ...
 }:
 let
+  palette = config.colorScheme.palette;
   anyrun-bin = lib.getExe' pkgs.anyrun "anyrun";
 in
 {
@@ -46,7 +47,7 @@ in
         hideIcons = false;
         ignoreExclusiveZones = false;
         layer = "overlay";
-        hidePluginInfo = false;
+        hidePluginInfo = true;
         closeOnClick = true;
         showResultsImmediately = true;
         maxEntries = null;
@@ -57,6 +58,26 @@ in
           "${pkgs.anyrun}/lib/libnix_run.so"
         ];
       };
+      extraCss = ''
+        window { background: transparent; }
+        .main {
+          background: #${palette.base00};
+          border: 2px solid #${palette.base0E};
+          border-radius: 10px;
+          padding: 6px;
+          color: #${palette.base05};
+          font-family: IBM Plex Mono;
+        }
+        text {
+          background: #${palette.base01};
+          color: #${palette.base05};
+          border-radius: 6px;
+          padding: 5px;
+        }
+        .match { padding: 4px; border-radius: 6px; }
+        .match:selected { background: #${palette.base02}; }
+        .description { color: #${palette.base04}; }
+      '';
       extraConfigFiles."websearch.ron".text = ''
         Config(
           prefix: ":? ",

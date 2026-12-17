@@ -266,10 +266,6 @@
 
         window_rule = [
           {
-            match.initial_title = "^(kitty)";
-            opacity = "0.8 0.8";
-          }
-          {
             match.tag = "op100";
             opacity = "1 1";
           }
