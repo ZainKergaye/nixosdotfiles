@@ -9,7 +9,6 @@
   imports = [
     ./alacritty.nix
     ./kitty.nix
-    ./zen-browser.nix
     #./quartus.nix
     # both are disabled if headless variable is set
     ./hyprland
@@ -47,21 +46,26 @@
       enable = true;
       defaultApplications =
         let
-          zen = "zen.desktop";
+          browser = "chromium-browser.desktop";
           image = "org.gnome.Loupe.desktop";
         in
         {
-          "x-scheme-handler/http" = zen;
-          "x-scheme-handler/https" = zen;
-          "x-scheme-handler/about" = zen;
-          "x-scheme-handler/unknown" = zen;
-          "text/html" = zen;
-          "images/png" = image;
-          "images/jpg" = image;
-          "images/webp" = image;
-          "images/svg+xml" = image;
-          "images/jpeg" = image;
+          "x-scheme-handler/http" = browser;
+          "x-scheme-handler/https" = browser;
+          "x-scheme-handler/about" = browser;
+          "x-scheme-handler/unknown" = browser;
+          "text/html" = browser;
+          "image/png" = image;
+          "image/gif" = image;
+          "image/webp" = image;
+          "image/svg+xml" = image;
+          "image/jpeg" = image;
           "application/pdf" = "org.gnome.Evince.desktop";
+          "inode/directory" = "org.gnome.Nautilus.desktop";
+          "video/mp4" = "vlc.desktop";
+          "video/x-matroska" = "vlc.desktop";
+          "video/webm" = "vlc.desktop";
+          "video/x-msvideo" = "vlc.desktop";
           "x-scheme-handler/discord" = "vesktop.desktop";
         };
     };
