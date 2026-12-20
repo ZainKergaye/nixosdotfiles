@@ -1,0 +1,524 @@
+diff --git a/src/auth/Auth.cpp b/src/auth/Auth.cpp
+index f725965..5145140 100644
+--- a/src/auth/Auth.cpp
++++ b/src/auth/Auth.cpp
+@@ -33,6 +33,11 @@ void CAuth::submitInput(const std::string& input) {
+     g_pHyprlock->clearPasswordBuffer();
+ }
+
++void CAuth::onActivity() {
++    for (const auto& i : m_vImpls)
++        i->onActivity();
++}
++
+ bool CAuth::checkWaiting() {
+     return std::ranges::any_of(m_vImpls, [](const auto& i) { return i->checkWaiting(); });
+ }
+diff --git a/src/auth/Auth.hpp b/src/auth/Auth.hpp
+index 16c2be0..25d34cf 100644
+--- a/src/auth/Auth.hpp
++++ b/src/auth/Auth.hpp
+@@ -22,6 +22,7 @@ class IAuthImplementation {
+     virtual std::optional<std::string> getLastFailText()                     = 0;
+     virtual std::optional<std::string> getLastPrompt()                       = 0;
+     virtual void                       terminate()                           = 0;
++    virtual void                       onActivity() {}
+
+     friend class CAuth;
+ };
+@@ -33,6 +34,7 @@ class CAuth {
+     void                       start();
+
+     void                       submitInput(const std::string& input);
++    void                       onActivity();
+     bool                       checkWaiting();
+
+     const std::string&         getCurrentFailText();
+diff --git a/src/auth/Fingerprint.cpp b/src/auth/Fingerprint.cpp
+index 9e26dad..cebee35 100644
+--- a/src/auth/Fingerprint.cpp
++++ b/src/auth/Fingerprint.cpp
+@@ -67,6 +67,8 @@ CFingerprint::CFingerprint() {
+     m_sFingerprintReady                  = *FINGERPRINTREADY;
+     static const auto FINGERPRINTPRESENT = g_pConfigManager->getValue<Hyprlang::STRING>("auth:fingerprint:present_message");
+     m_sFingerprintPresent                = *FINGERPRINTPRESENT;
++    static const auto INACTIVETIMEOUT     = g_pConfigManager->getValue<Hyprlang::INT>("auth:fingerprint:inactive_timeout");
++    m_iInactiveTimeout                   = *INACTIVETIMEOUT;
+ }
+
+ CFingerprint::~CFingerprint() {
+@@ -99,8 +101,20 @@ void CFingerprint::init() {
+             return;
+         Log::logger->log(Log::INFO, "fprint: PrepareForSleep (start: {})", start);
+         m_sDBUSState.sleeping = start;
+-        if (!m_sDBUSState.sleeping && !m_sDBUSState.verifying)
++        if (start) {
++            if (m_pInactivityTimer) {
++                m_pInactivityTimer->cancel();
++                m_pInactivityTimer.reset();
++            }
++            cancelRetry();
++            m_bStartPending = false;
++            m_bRetryPending = false;
++            m_bRestartPending = false;
++            scheduleTransition();
++        } else if (!m_sDBUSState.paused && !m_sDBUSState.done && !m_sDBUSState.abort) {
++            recordActivity();
+             startVerify();
++        }
+     });
+ }
+
+@@ -125,8 +139,115 @@ bool CFingerprint::checkWaiting() {
+ }
+
+ void CFingerprint::terminate() {
+-    if (!m_sDBUSState.abort)
++    m_sDBUSState.abort = true;
++    if (m_pInactivityTimer) {
++        m_pInactivityTimer->cancel();
++        m_pInactivityTimer.reset();
++    }
++    cancelRetry();
++    if (m_pTransitionTimer) {
++        m_pTransitionTimer->cancel();
++        m_pTransitionTimer.reset();
++    }
++    // The event loop is shutting down, so no new verification should be started.
++    if (!m_sDBUSState.claiming && !m_sDBUSState.starting)
++        cleanupDevice();
++}
++
++void CFingerprint::recordActivity() {
++    if (m_iInactiveTimeout <= 0 || m_sDBUSState.abort || m_sDBUSState.done || m_sDBUSState.sleeping)
++        return;
++    m_tLastActivity = std::chrono::steady_clock::now();
++    if (!m_pInactivityTimer)
++        scheduleInactivityTimer(std::chrono::seconds(m_iInactiveTimeout));
++}
++
++void CFingerprint::scheduleInactivityTimer(std::chrono::steady_clock::duration delay) {
++    m_pInactivityTimer = g_pHyprlock->addTimer(std::chrono::duration_cast<std::chrono::system_clock::duration>(delay),
++        [](ASP<CTimer> self, void* data) { ((CFingerprint*)data)->onInactivityTimeout(); }, this);
++}
++
++void CFingerprint::onActivity() {
++    if (m_sDBUSState.abort || m_sDBUSState.done || m_sDBUSState.sleeping)
++        return;
++    recordActivity();
++    if (!m_sDBUSState.paused)
++        return;
++    Log::logger->log(Log::INFO, "fprint: activity detected, resuming verification");
++    m_sDBUSState.paused = false;
++    m_sPrompt = "Starting fingerprint reader";
++    g_pHyprlock->enqueueForceUpdateTimers();
++    startVerify();
++}
++
++void CFingerprint::onInactivityTimeout() {
++    m_pInactivityTimer.reset();
++    if (m_iInactiveTimeout <= 0 || m_sDBUSState.abort || m_sDBUSState.done || m_sDBUSState.sleeping)
++        return;
++    const auto remaining = std::chrono::seconds(m_iInactiveTimeout) - (std::chrono::steady_clock::now() - m_tLastActivity);
++    if (remaining > std::chrono::steady_clock::duration::zero()) {
++        scheduleInactivityTimer(remaining);
++        return;
++    }
++
++    Log::logger->log(Log::INFO, "fprint: inactivity timeout, pausing verification");
++    m_sDBUSState.paused = true;
++    m_bStartPending = false;
++    m_bRetryPending = false;
++    m_bRestartPending = false;
++    cancelRetry();
++    m_sPrompt = "Move mouse or press a key to use fingerprint";
++    g_pHyprlock->enqueueForceUpdateTimers();
++    // A Claim or VerifyStart reply may still be pending. Its callback will
++    // schedule cleanup when it is safe to release the proxy.
++    cleanupDevice();
++}
++
++void CFingerprint::cancelRetry() {
++    if (m_pRetryTimer) {
++        m_pRetryTimer->cancel();
++        m_pRetryTimer.reset();
++    }
++}
++
++void CFingerprint::scheduleTransition() {
++    if (m_pTransitionTimer)
++        return;
++    m_pTransitionTimer = g_pHyprlock->addTimer(std::chrono::milliseconds(0), [](ASP<CTimer> self, void* data) {
++        auto* fingerprint = (CFingerprint*)data;
++        fingerprint->m_pTransitionTimer.reset();
++        fingerprint->finishTransition();
++    }, this);
++}
++
++void CFingerprint::finishTransition() {
++    if (m_sDBUSState.claiming || m_sDBUSState.starting)
++        return;
++    if (m_sDBUSState.abort || m_sDBUSState.done || m_sDBUSState.sleeping || m_sDBUSState.paused) {
++        cleanupDevice();
++        return;
++    }
++    if (m_bRestartPending) {
++        m_bRestartPending = false;
++        cleanupDevice();
++        startVerify();
++    } else if (m_bStartPending) {
++        const bool retry = m_bRetryPending;
++        m_bStartPending = false;
++        m_bRetryPending = false;
++        startVerify(retry);
++    }
++}
++
++void CFingerprint::cleanupDevice() {
++    if (m_sDBUSState.claiming || m_sDBUSState.starting)
++        return;
++    if (m_sDBUSState.verifying)
++        stopVerify();
++    if (m_sDBUSState.claimed)
+         releaseDevice();
++    else
++        m_sDBUSState.device.reset();
+ }
+
+ bool CFingerprint::createDeviceProxy() {
+@@ -162,8 +283,9 @@ bool CFingerprint::createDeviceProxy() {
+             try {
+                 const auto presentVariant = properties.at("finger-present");
+                 bool       isPresent      = presentVariant.get<bool>();
+-                if (!isPresent)
++                if (!isPresent || !m_sDBUSState.verifying || m_sDBUSState.paused)
+                     return;
++                recordActivity();
+                 m_sPrompt = m_sFingerprintPresent;
+                 g_pHyprlock->enqueueForceUpdateTimers();
+             } catch (std::out_of_range& e) {}
+@@ -173,32 +295,71 @@ bool CFingerprint::createDeviceProxy() {
+ }
+
+ void CFingerprint::handleVerifyStatus(const std::string& result, bool done) {
++    // Ignore late statuses from a stopped session. The sender is authenticated
++    // in the D-Bus signal handler before reaching this method.
++    if (!m_sDBUSState.verifying || m_sDBUSState.paused || m_sDBUSState.sleeping || m_sDBUSState.done || m_sDBUSState.abort)
++        return;
+     Log::logger->log(Log::INFO, "fprint: handling status {}", result);
+     auto matchResult   = s_mapStringToTestType[result];
+     bool authenticated = false;
+     bool retry         = false;
+-    if (m_sDBUSState.sleeping) {
+-        stopVerify();
+-        Log::logger->log(Log::INFO, "fprint: device suspended");
+-        return;
++    if (matchResult != MATCH_UNKNOWN_ERROR && matchResult != MATCH_INVALID) {
++        m_sDBUSState.errors = 0;
++        // A scan itself is activity even if the driver does not report the
++        // optional finger-present property.
++        if (matchResult != MATCH_DISCONNECTED)
++            recordActivity();
+     }
+     switch (matchResult) {
+         case MATCH_INVALID: Log::logger->log(Log::WARN, "fprint: unknown status: {}", result); break;
+         case MATCH_NO_MATCH:
+             stopVerify();
+-            if (m_sDBUSState.retries >= 3) {
++            // Count mismatches, not restarts, so a pause or reader error cannot
++            // reset or evade the existing four-attempt limit.
++            ++m_sDBUSState.retries;
++            if (m_sDBUSState.retries >= 4) {
+                 m_sFailureReason = "Fingerprint auth disabled (too many failed attempts)";
++                m_sPrompt = "Fingerprint disabled. Use password";
++                done = true;
++                scheduleTransition();
+             } else {
+-                done                         = false;
++                done = false;
+                 static const auto RETRYDELAY = g_pConfigManager->getValue<Hyprlang::INT>("auth:fingerprint:retry_delay");
+-                g_pHyprlock->addTimer(std::chrono::milliseconds(*RETRYDELAY), [](ASP<CTimer> self, void* data) { ((CFingerprint*)data)->startVerify(true); }, this);
++                cancelRetry();
++                m_pRetryTimer = g_pHyprlock->addTimer(std::chrono::milliseconds(*RETRYDELAY), [](ASP<CTimer> self, void* data) {
++                    auto* fingerprint = (CFingerprint*)data;
++                    fingerprint->m_pRetryTimer.reset();
++                    fingerprint->startVerify(true);
++                }, this);
+                 m_sFailureReason = "Fingerprint did not match";
+             }
+             break;
+-        case MATCH_UNKNOWN_ERROR:
++        case MATCH_UNKNOWN_ERROR: {
+             stopVerify();
+-            m_sFailureReason = "Fingerprint auth disabled (unknown error)";
+-            break;
++            // Some devices end an otherwise healthy session after a long wait.
++            // Bound rapid errors but allow recovery again after a healthy scan.
++            if (std::chrono::steady_clock::now() - m_tStartedVerifying > std::chrono::seconds(30))
++                m_sDBUSState.errors = 0;
++            ++m_sDBUSState.errors;
++            if (m_sDBUSState.errors > 3) {
++                m_sDBUSState.done = true;
++                m_sFailureReason = "Fingerprint reader unavailable";
++                m_sPrompt = "Fingerprint unavailable. Use password";
++                scheduleTransition();
++            } else {
++                Log::logger->log(Log::INFO, "fprint: restarting verification after unknown error ({}/3)", m_sDBUSState.errors);
++                m_sPrompt = "Restarting fingerprint reader";
++                cancelRetry();
++                m_pRetryTimer = g_pHyprlock->addTimer(std::chrono::milliseconds(500 * m_sDBUSState.errors), [](ASP<CTimer> self, void* data) {
++                    auto* fingerprint = (CFingerprint*)data;
++                    fingerprint->m_pRetryTimer.reset();
++                    fingerprint->m_bRestartPending = true;
++                    fingerprint->finishTransition();
++                }, this);
++            }
++            g_pHyprlock->enqueueForceUpdateTimers();
++            return;
++        }
+         case MATCH_MATCHED:
+             stopVerify();
+             authenticated = true;
+@@ -222,7 +383,9 @@ void CFingerprint::handleVerifyStatus(const std::string& result, bool done) {
+             break;
+         case MATCH_DISCONNECTED:
+             m_sFailureReason   = "Fingerprint device disconnected";
++            m_sPrompt          = "Fingerprint unavailable. Use password";
+             m_sDBUSState.abort = true;
++            scheduleTransition();
+             break;
+     }
+
+@@ -235,41 +398,80 @@ void CFingerprint::handleVerifyStatus(const std::string& result, bool done) {
+         m_sDBUSState.done = true;
+ }
+
+-void CFingerprint::claimDevice() {
++void CFingerprint::claimDevice(bool isRetry) {
+     const auto currentUser = ""; // Empty string means use the caller's id.
+-    m_sDBUSState.device->callMethodAsync("Claim").onInterface(DEVICE).withArguments(currentUser).uponReplyInvoke([this](std::optional<sdbus::Error> e) {
+-        if (e)
++    m_sDBUSState.claiming = true;
++    m_sDBUSState.device->callMethodAsync("Claim").onInterface(DEVICE).withArguments(currentUser).uponReplyInvoke([this, isRetry](std::optional<sdbus::Error> e) {
++        m_sDBUSState.claiming = false;
++        if (e) {
+             Log::logger->log(Log::WARN, "fprint: could not claim device, {}", e->what());
+-        else {
+-            Log::logger->log(Log::INFO, "fprint: claimed device");
+-            startVerify();
++            m_sDBUSState.done = true;
++            m_sFailureReason = "Fingerprint reader unavailable";
++            m_sPrompt = "Fingerprint unavailable. Use password";
++            g_pHyprlock->enqueueForceUpdateTimers();
++            scheduleTransition();
++            return;
++        }
++        m_sDBUSState.claimed = true;
++        Log::logger->log(Log::INFO, "fprint: claimed device");
++        if (m_sDBUSState.paused || m_sDBUSState.sleeping || m_sDBUSState.done || m_sDBUSState.abort) {
++            scheduleTransition();
++            return;
+         }
++        const bool retry = isRetry || m_bRetryPending;
++        m_bStartPending = false;
++        m_bRetryPending = false;
++        startVerify(retry);
+     });
+ }
+
+ void CFingerprint::startVerify(bool isRetry) {
+-    m_sDBUSState.verifying = true;
+-    if (!m_sDBUSState.device) {
+-        if (!createDeviceProxy())
+-            return;
+-
+-        claimDevice();
++    if (m_sDBUSState.paused || m_sDBUSState.sleeping || m_sDBUSState.done || m_sDBUSState.abort)
++        return;
++    if (!m_pInactivityTimer)
++        recordActivity();
++    if (m_sDBUSState.claiming || m_sDBUSState.starting) {
++        m_bStartPending = true;
++        m_bRetryPending |= isRetry;
++        return;
++    }
++    if (m_sDBUSState.verifying)
++        return;
++    if (!m_sDBUSState.device && !createDeviceProxy()) {
++        m_sDBUSState.done = true;
++        m_sFailureReason = "Fingerprint reader unavailable";
++        m_sPrompt = "Fingerprint unavailable. Use password";
++        g_pHyprlock->enqueueForceUpdateTimers();
++        return;
++    }
++    if (!m_sDBUSState.claimed) {
++        claimDevice(isRetry);
+         return;
+     }
++
++    m_sDBUSState.starting = true;
++    m_sDBUSState.verifying = true;
++    m_tStartedVerifying = std::chrono::steady_clock::now();
+     auto finger = "any"; // Any finger.
+     m_sDBUSState.device->callMethodAsync("VerifyStart").onInterface(DEVICE).withArguments(finger).uponReplyInvoke([this, isRetry](std::optional<sdbus::Error> e) {
++        m_sDBUSState.starting = false;
++        if (!m_sDBUSState.verifying || m_sDBUSState.paused || m_sDBUSState.sleeping || m_sDBUSState.done || m_sDBUSState.abort) {
++            scheduleTransition();
++            return;
++        }
+         if (e) {
+             Log::logger->log(Log::WARN, "fprint: could not start verifying, {}", e->what());
+-            if (isRetry)
+-                m_sFailureReason = "Fingerprint auth disabled (failed to restart)";
+-
++            m_sDBUSState.verifying = false;
++            m_sDBUSState.done = true;
++            m_sFailureReason = "Fingerprint reader unavailable";
++            m_sPrompt = "Fingerprint unavailable. Use password";
++            scheduleTransition();
+         } else {
+             Log::logger->log(Log::INFO, "fprint: started verifying");
+-            if (isRetry) {
+-                m_sDBUSState.retries++;
+-                m_sPrompt = "Could not match fingerprint. Try again.";
+-            } else
+-                m_sPrompt = m_sFingerprintReady;
++            m_sFailureReason.clear();
++            m_sPrompt = isRetry ? "Could not match fingerprint. Try again." : m_sFingerprintReady;
++            m_bStartPending = false;
++            m_bRetryPending = false;
+         }
+         g_pHyprlock->enqueueForceUpdateTimers();
+     });
+@@ -292,6 +494,7 @@ bool CFingerprint::stopVerify() {
+ bool CFingerprint::releaseDevice() {
+     if (!m_sDBUSState.device)
+         return false;
++    m_sDBUSState.claimed = false;
+     try {
+         m_sDBUSState.device->callMethod("Release").onInterface(DEVICE);
+     } catch (sdbus::Error& e) {
+diff --git a/src/auth/Fingerprint.hpp b/src/auth/Fingerprint.hpp
+index e6fd94c..b68b053 100644
+--- a/src/auth/Fingerprint.hpp
++++ b/src/auth/Fingerprint.hpp
+@@ -2,6 +2,7 @@
+
+ #include "Auth.hpp"
+
++#include <chrono>
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -21,6 +22,7 @@ class CFingerprint : public IAuthImplementation {
+     virtual std::optional<std::string> getLastFailText();
+     virtual std::optional<std::string> getLastPrompt();
+     virtual void                       terminate();
++    virtual void                       onActivity();
+
+   private:
+     struct SDBUSState {
+@@ -31,10 +33,24 @@ class CFingerprint : public IAuthImplementation {
+         int                            retries   = 0;
+         bool                           sleeping  = false;
+         bool                           verifying = false;
++        bool                           claiming  = false;
++        bool                           starting  = false;
++        bool                           claimed   = false;
++        bool                           paused    = false;
++        int                            errors    = 0;
+     } m_sDBUSState;
+
+     std::string m_sFingerprintReady;
+     std::string m_sFingerprintPresent;
++    int64_t     m_iInactiveTimeout = 0;
++    bool        m_bStartPending    = false;
++    bool        m_bRetryPending    = false;
++    bool        m_bRestartPending  = false;
++    std::chrono::steady_clock::time_point m_tLastActivity;
++    std::chrono::steady_clock::time_point m_tStartedVerifying;
++    ASP<CTimer> m_pInactivityTimer;
++    ASP<CTimer> m_pRetryTimer;
++    ASP<CTimer> m_pTransitionTimer;
+
+     std::string m_sPrompt{""};
+     std::string m_sFailureReason{""};
+@@ -42,8 +58,15 @@ class CFingerprint : public IAuthImplementation {
+     void        handleVerifyStatus(const std::string& result, const bool done);
+
+     bool        createDeviceProxy();
+-    void        claimDevice();
++    void        claimDevice(bool isRetry);
+     void        startVerify(bool isRetry = false);
+     bool        stopVerify();
+     bool        releaseDevice();
++    void        recordActivity();
++    void        scheduleInactivityTimer(std::chrono::steady_clock::duration delay);
++    void        onInactivityTimeout();
++    void        scheduleTransition();
++    void        finishTransition();
++    void        cleanupDevice();
++    void        cancelRetry();
+ };
+diff --git a/src/config/ConfigManager.cpp b/src/config/ConfigManager.cpp
+index a7872f5..e6e169e 100644
+--- a/src/config/ConfigManager.cpp
++++ b/src/config/ConfigManager.cpp
+@@ -255,6 +255,8 @@ void CConfigManager::init() {
+     m_config.addConfigValue("auth:fingerprint:ready_message", Hyprlang::STRING{"(Scan fingerprint to unlock)"});
+     m_config.addConfigValue("auth:fingerprint:present_message", Hyprlang::STRING{"Scanning fingerprint"});
+     m_config.addConfigValue("auth:fingerprint:retry_delay", Hyprlang::INT{250});
++    // Seconds without keyboard, pointer, touch, or fingerprint activity; 0 disables the timeout.
++    m_config.addConfigValue("auth:fingerprint:inactive_timeout", Hyprlang::INT{0});
+
+     m_config.addConfigValue("animations:enabled", Hyprlang::INT{1});
+
+diff --git a/src/core/Seat.cpp b/src/core/Seat.cpp
+index e03bb3e..1d0f826 100644
+--- a/src/core/Seat.cpp
++++ b/src/core/Seat.cpp
+@@ -2,6 +2,7 @@
+ #include "hyprlock.hpp"
+ #include "../helpers/Log.hpp"
+ #include "../config/ConfigManager.hpp"
++#include "../auth/Auth.hpp"
+ #include <chrono>
+ #include <sys/mman.h>
+ #include <unistd.h>
+@@ -32,6 +33,8 @@ void CSeatManager::registerSeat(SP<CCWlSeat> seat) {
+
+             static const auto HIDECURSOR = g_pConfigManager->getValue<Hyprlang::INT>("general:hide_cursor");
+             m_pPointer->setMotion([](CCWlPointer* r, uint32_t time, wl_fixed_t surface_x, wl_fixed_t surface_y) {
++                if (g_pAuth)
++                    g_pAuth->onActivity();
+                 g_pHyprlock->m_vMouseLocation = {wl_fixed_to_double(surface_x), wl_fixed_to_double(surface_y)};
+
+                 if (!*HIDECURSOR)
+@@ -75,6 +78,8 @@ void CSeatManager::registerSeat(SP<CCWlSeat> seat) {
+             m_pPointer->setLeave([](CCWlPointer* r, uint32_t serial, wl_proxy* surf) { g_pHyprlock->m_focusedOutput.reset(); });
+
+             m_pPointer->setButton([](CCWlPointer* r, uint32_t serial, uint32_t time, uint32_t button, wl_pointer_button_state state) {
++                if (state == WL_POINTER_BUTTON_STATE_PRESSED && g_pAuth)
++                    g_pAuth->onActivity();
+                 if (*HIDECURSOR)
+                     return;
+                 g_pHyprlock->onClick(button, state == WL_POINTER_BUTTON_STATE_PRESSED, g_pHyprlock->m_vMouseLocation);
+@@ -83,6 +88,8 @@ void CSeatManager::registerSeat(SP<CCWlSeat> seat) {
+         if (caps & WL_SEAT_CAPABILITY_TOUCH) {
+             m_pTouch = makeShared<CCWlTouch>(r->sendGetTouch());
+             m_pTouch->setDown([](CCWlTouch* r, uint32_t serial, uint32_t time, wl_proxy* surface, int32_t id, wl_fixed_t x, wl_fixed_t y) {
++                if (g_pAuth)
++                    g_pAuth->onActivity();
+                 g_pHyprlock->onClick(BTN_LEFT, true, {wl_fixed_to_double(x), wl_fixed_to_double(y)});
+             });
+             m_pTouch->setUp([](CCWlTouch* r, uint32_t serial, uint32_t time, int32_t id) { g_pHyprlock->onClick(BTN_LEFT, false, {0, 0}); });
+@@ -132,7 +139,9 @@ void CSeatManager::registerSeat(SP<CCWlSeat> seat) {
+             });
+
+             m_pKeeb->setKey([](CCWlKeyboard* r, uint32_t serial, uint32_t time, uint32_t key, wl_keyboard_key_state state) {
++                if (state == WL_KEYBOARD_KEY_STATE_PRESSED && g_pAuth)
++                    g_pAuth->onActivity();
+                 g_pHyprlock->onKey(key, state == WL_KEYBOARD_KEY_STATE_PRESSED);
+             });
+
+             m_pKeeb->setModifiers([this](CCWlKeyboard* r, uint32_t serial, uint32_t mods_depressed, uint32_t mods_latched, uint32_t mods_locked, uint32_t group) {

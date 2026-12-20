@@ -10,10 +10,14 @@ The ThinkPad configuration includes:
 
 - **Hyprland** with Waybar, Anyrun, Hyprlock, Dunst, and SwayOSD.
 - A **desktop HUD** with a clock, weather, GitHub contributions, and recent pull requests.
+- A **lock screen** with weather, combined battery status, and a 16-week GitHub contribution graph.
 - **Kitty**, Zsh, tmux, and a custom Nixvim configuration.
 - **Waypaper Engine** for wallpapers, and a Catppuccin Macchiato palette through nix-colors.
 
 The GitHub widget uses the account authenticated with `gh auth login`. Weather uses an approximate IP-based location.
+The lock screen uses the desktop HUD's latest successful weather and contribution data, so those widgets can still show the last result while offline.
+After 10 minutes of inactivity on the lock screen, the displays turn off; keyboard or pointer input wakes them again.
+To use fingerprint unlock, enroll a finger for your account with `fprintd-enroll`.
 
 ### Current desktop
 

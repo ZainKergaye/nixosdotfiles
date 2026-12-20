@@ -33,11 +33,9 @@
 
       # Screenshot drawing tool
       swappy
-
-      hyprpolkitagent # GUI auth
     ];
 
-    hyprland-hm-config.startupCommands = [ "systemctl --user enable --now hyprpoltikagent.service" ];
+    services.hyprpolkitagent.enable = true;
 
     systemd.user.services.waypaper-daemon = {
       Unit = {

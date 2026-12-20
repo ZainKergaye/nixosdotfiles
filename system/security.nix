@@ -77,5 +77,7 @@
     enable = true;
     package = pkgs.fprintd-tod;
   };
-  security.pam.services.hyprlock = {};
+  # Hyprlock talks to fprintd itself; a second PAM fingerprint check would
+  # compete for the same reader. Keep PAM's password authentication enabled.
+  security.pam.services.hyprlock.fprintAuth = false;
 }

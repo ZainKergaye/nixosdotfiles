@@ -10,7 +10,7 @@ let
 in
 {
   config = lib.mkIf config.hyprland-hm-config.enable {
-    systemd.user.services.anyrun = {
+    systemd.user.services.anyrund = {
       Unit = {
         Description = "Anyrun";
         After = "graphical-session.target";

@@ -126,16 +126,15 @@
         ]
       },
       "locked": {
-        "lastModified": 1785469032,
-        "narHash": "sha256-aB6tgXxSFT48X0Jc/v5opHUVo/B9sOoojUE6uZ7ymsc=",
+        "lastModified": 1797701612,
+        "narHash": "sha256-vsrt3LMW0FZYh1oYJD2IWq3IHsS3ec9Js1DhaBrWd3U=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "6d25edfbd109bd6c0bb950a2fb6c37141795e3f1",
+        "rev": "3c830b3ed879d0919da958ec9f3e30ab54e736bc",
         "type": "github"
       },
       "original": {
         "owner": "nix-community",
-        "ref": "6d25edfbd109bd6c0bb950a2fb6c37141795e3f1",
         "repo": "home-manager",
         "type": "github"
       }
@@ -627,6 +626,26 @@
         "type": "github"
       }
     },
+    "paradev-nix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797745780,
+        "narHash": "sha256-LmHD5K106OLScBij6rbd2lL2mI7/9FMBRDI9BKJG/1U=",
+        "owner": "ZainKergayeProjects",
+        "repo": "paradev",
+        "rev": "f776f1893c2e8787b60e7fd276422d830458af21",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ZainKergayeProjects",
+        "repo": "paradev",
+        "type": "github"
+      }
+    },
     "pre-commit-hooks": {
       "inputs": {
         "flake-compat": "flake-compat",
@@ -658,6 +677,7 @@
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs_3",
         "nixvim-custom": "nixvim-custom",
+        "paradev-nix": "paradev-nix",
         "sops-nix": "sops-nix"
       }
     },

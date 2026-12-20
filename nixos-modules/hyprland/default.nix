@@ -11,6 +11,16 @@
   };
 
   config = lib.mkIf config.hyprland-config.enable {
+    # Backport fingerprint recovery and an inactivity timeout to Hyprlock 0.9.7.
+    # Keep this in the shared package set so all lock entry points use it.
+    nixpkgs.overlays = [
+      (_final: prev: {
+        hyprlock = prev.hyprlock.overrideAttrs (old: {
+          patches = (old.patches or []) ++ [./patches/hyprlock-fingerprint.patch];
+        });
+      })
+    ];
+
     environment.pathsToLink = [
       "/share/applications"
       "/share/xdg-desktop-portal"

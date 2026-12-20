@@ -251,16 +251,28 @@
           {
             leaf = "layersIn";
             enabled = true;
-            speed = 10;
+            speed = 2.2;
             bezier = "winIn";
             style = "slide";
           }
           {
             leaf = "layersOut";
             enabled = true;
-            speed = 3;
+            speed = 2;
             bezier = "layerOut";
             style = "popin 50%";
+          }
+          {
+            leaf = "fadeLayersIn";
+            enabled = true;
+            speed = 1.5;
+            bezier = "winIn";
+          }
+          {
+            leaf = "fadeLayersOut";
+            enabled = true;
+            speed = 2;
+            bezier = "layerOut";
           }
         ];
 
@@ -327,6 +339,31 @@
           }
           {
             match.class = "^org.gnupg.pinentry-qt$";
+            dim_around = true;
+            stay_focused = true;
+          }
+          {
+            # Polkit and common graphical passphrase helpers only show authentication dialogs.
+            match.class = "^(hyprpolkitagent|pinentry-gtk-2|pinentry-gnome3|[Ss]sh-askpass|org[.]gnome[.]keyring[.]SystemPrompter)$";
+            float = true;
+            center = true;
+            dim_around = true;
+            stay_focused = true;
+          }
+          {
+            # NetworkManager's Wi-Fi, wired 802.1X and mobile credential dialogs.
+            match.title = "^(Wi-Fi Network Authentication Required|Connect to Hidden Wi-Fi Network|Create New Wi-Fi Network|802[.]1X authentication|Mobile broadband network password|SIM (PIN|PUK) unlock required)$";
+            float = true;
+            center = true;
+            dim_around = true;
+            stay_focused = true;
+          }
+          {
+            # VPN plugins can choose their own password-dialog title.
+            match.class = "^([.]?nm-applet(-wrapped)?|org[.]freedesktop[.]network-manager-applet)$";
+            match.title = ".*([Aa]uthentication|[Pp]assword|[Pp]assphrase|[Pp][Ii][Nn]|[Pp][Uu][Kk]|[Ss]ecret).*";
+            float = true;
+            center = true;
             dim_around = true;
             stay_focused = true;
           }

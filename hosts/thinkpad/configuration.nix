@@ -38,10 +38,6 @@
       mode = "0400";
     };
   };
-  systemd.services.wg-quick-wg0 = {
-    requires = [ "sops-nix.service" ];
-    after = [ "sops-nix.service" ];
-  };
 
   services.blueman.enable = true;
   # throttled uses UPower to detect changes between AC and battery power.

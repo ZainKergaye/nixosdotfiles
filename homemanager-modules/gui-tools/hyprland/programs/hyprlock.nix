@@ -24,11 +24,18 @@
         let
           palette = config.colorScheme.palette;
           font = "jetBrainsMono Nerd Font Propo";
+          widgetFont = "JetBrainsMono Nerd Font";
+          widgetCommand = pkgs.writeShellScript "hyprlock-widget" ''
+            exec ${lib.getExe pkgs.python3} ${./hyprlock/widgets.py} \
+              ${palette.base02} ${palette.base0E} ${palette.base05} ${palette.base0A} ${palette.base08} "$@"
+          '';
         in
         {
           auth = {
             "fingerprint:enabled" = true;
             "fingerprint:ready_message" = "Scan fingerprint";
+            # Pause after five minutes without activity; 0 keeps scanning indefinitely.
+            "fingerprint:inactive_timeout" = 300;
           };
 
           animations = [
@@ -48,6 +55,42 @@
             }
           ];
 
+          shape = [
+            {
+              # Weather card
+              size = "350, 175";
+              color = "rgba(${palette.base00}ee)";
+              rounding = 10;
+              border_size = 2;
+              border_color = "rgb(${palette.base0E})";
+              position = "55, -55";
+              halign = "left";
+              valign = "top";
+            }
+            {
+              # Battery card
+              size = "350, 145";
+              color = "rgba(${palette.base00}ee)";
+              rounding = 10;
+              border_size = 2;
+              border_color = "rgb(${palette.base0E})";
+              position = "-55, -55";
+              halign = "right";
+              valign = "top";
+            }
+            {
+              # Contribution graph card
+              size = "370, 220";
+              color = "rgba(${palette.base00}ee)";
+              rounding = 10;
+              border_size = 2;
+              border_color = "rgb(${palette.base0E})";
+              position = "-55, 55";
+              halign = "right";
+              valign = "bottom";
+            }
+          ];
+
           input-field = [
             {
               monitor = "";
@@ -56,13 +99,14 @@
               dots_size = 0.2;
               dots_spacing = 0.2;
               dots_center = true;
-              outer_color = "rgb(${palette.base05})";
-              inner_color = "rgb(${palette.base04})";
-              font_color = "rgb(${palette.base03})";
+              outer_color = "rgb(${palette.base0E})";
+              inner_color = "rgb(${palette.base01})";
+              font_color = "rgb(${palette.base05})";
               fade_on_empty = false;
-              placeholder_text = ''<span foreground="##cad3f5"> </span>'';
+              # Hyprlang uses ## for a literal #, including inside strings.
+              placeholder_text = ''<span foreground="##${palette.base05}"> </span>'';
               hide_input = false;
-              check_color = "rgb(${palette.base01})";
+              check_color = "rgb(${palette.base0D})";
               fail_color = "rgb(${palette.base08})";
               fail_text = "<i>$FAIL <b>($ATTEMPTS)</b></i>";
               position = "0, -260";
@@ -72,13 +116,24 @@
           ];
           label = [
             {
+              # Native fingerprint status and retry instructions
+              monitor = "";
+              text = "$FPRINTPROMPT";
+              color = "rgb(${palette.base04})";
+              font_size = 13;
+              font_family = widgetFont;
+              position = "0, -305";
+              halign = "center";
+              valign = "center";
+            }
+            {
               # Time
               monitor = "";
               text = "$TIME12";
-              color = "rgb(${palette.base06})";
+              color = "rgb(${palette.base05})";
               font_size = 120;
               font_family = font;
-              position = "0, -200";
+              position = "0, -245";
               halign = "center";
               valign = "top";
             }
@@ -86,12 +141,51 @@
               # Date
               monitor = "";
               text = ''cmd[update:43200000] date +"%A, %d %B %Y"'';
-              color = "rgb(${palette.base06})";
+              color = "rgb(${palette.base05})";
               font_size = 25;
               font_family = font;
-              position = "0, -200";
+              position = "0, -470";
               halign = "center";
               valign = "top";
+            }
+            {
+              # Cached weather from the desktop HUD
+              monitor = "";
+              text = "cmd[update:60000] ${widgetCommand} weather";
+              color = "rgb(${palette.base05})";
+              font_size = 14;
+              font_family = widgetFont;
+              text_align = "left";
+              position = "75, -75";
+              halign = "left";
+              valign = "top";
+              zindex = 1;
+            }
+            {
+              # Weighted average of the system batteries
+              monitor = "";
+              text = "cmd[update:30000] ${widgetCommand} battery";
+              color = "rgb(${palette.base05})";
+              font_size = 14;
+              font_family = widgetFont;
+              text_align = "right";
+              position = "-75, -75";
+              halign = "right";
+              valign = "top";
+              zindex = 1;
+            }
+            {
+              # Cached 16-week contribution graph from the desktop HUD
+              monitor = "";
+              text = "cmd[update:60000] ${widgetCommand} github";
+              color = "rgb(${palette.base05})";
+              font_size = 12;
+              font_family = widgetFont;
+              text_align = "left";
+              position = "-75, 75";
+              halign = "right";
+              valign = "bottom";
+              zindex = 1;
             }
           ];
         };

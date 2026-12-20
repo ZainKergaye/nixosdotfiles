@@ -13,12 +13,17 @@
     };
 
     home-manager = {
-      url = "github:nix-community/home-manager?ref=6d25edfbd109bd6c0bb950a2fb6c37141795e3f1"; # NOTE: Remove later
+      url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     sops-nix = {
       url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    paradev-nix = {
+      url = "github:ZainKergayeProjects/paradev";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };

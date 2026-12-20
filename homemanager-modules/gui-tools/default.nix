@@ -3,6 +3,7 @@
   lib,
   config,
   headless,
+  inputs,
   ...
 }:
 {
@@ -38,6 +39,7 @@
 
       #skewl
       kicad
+      inputs.paradev-nix.packages."x86_64-linux".default
     ];
 
   xdg = {
