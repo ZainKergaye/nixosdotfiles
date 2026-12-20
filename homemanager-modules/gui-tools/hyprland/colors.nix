@@ -41,19 +41,15 @@ in
           };
         };
         general.col = {
-          active_border = {
-            colors = [
-              "rgb(${base0B})"
-              "rgb(${base0E})"
-            ];
-            angle = 60;
-          };
+          active_border = "rgb(${base0E})";
           inactive_border = "rgb(${base04})";
         };
         group = {
           col = {
-            border_active = "rgb(${base02})";
+            border_active = "rgb(${base0E})";
             border_inactive = "rgb(${base04})";
+            border_locked_active = "rgb(${base0E})";
+            border_locked_inactive = "rgb(${base04})";
           };
           groupbar = {
             col = {
