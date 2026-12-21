@@ -1,5 +1,6 @@
 secrets/*
 !secrets/credentials.yaml
+!secrets/secureboot-thinkpad.json
 
 result/
 /result

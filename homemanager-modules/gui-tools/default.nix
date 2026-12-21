@@ -6,6 +6,18 @@
   inputs,
   ...
 }:
+let
+  paradev = inputs.paradev-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  # Electron 44 traps during startup if this is absent for a Nix-store-owned executable.
+  paradevWithSandboxPath = pkgs.symlinkJoin {
+    name = "paradev-${paradev.version}-sandbox-path";
+    paths = [ paradev ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      wrapProgram "$out/bin/paradev" --set-default CHROME_DEVEL_SANDBOX "${paradev}/lib/paradev/chrome-sandbox"
+    '';
+  };
+in
 {
   imports = [
     ./alacritty.nix
@@ -39,7 +51,8 @@
 
       #skewl
       kicad
-      inputs.paradev-nix.packages."x86_64-linux".default
+      paradevWithSandboxPath
+			codex
     ];
 
   xdg = {

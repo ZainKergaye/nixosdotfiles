@@ -7,6 +7,55 @@
 }: let
   hyprlock-bin = lib.getExe' pkgs.hyprlock "hyprlock";
   brightnessctl = lib.getExe' pkgs.brightnessctl "brightnessctl";
+  keyboard-backlight = pkgs.writeShellScript "keyboard-backlight-idle" ''
+    device='tpacpi::kbd_backlight'
+    idle="$XDG_RUNTIME_DIR/keyboard-backlight-idle"
+    last="$XDG_RUNTIME_DIR/keyboard-backlight-last"
+    override="$XDG_RUNTIME_DIR/keyboard-backlight-manual-off"
+    exec 9>"$XDG_RUNTIME_DIR/keyboard-backlight.lock"
+    ${lib.getExe' pkgs.util-linux "flock"} 9
+    current=$(${brightnessctl} -d "$device" get 2>/dev/null) || exit 0
+    if [ -f "$last" ]; then
+      previous=$(${pkgs.coreutils}/bin/cat "$last")
+      if [ "$current" -ne "$previous" ]; then
+        if [ "$current" -eq 0 ]; then
+          : > "$override"
+        else
+          ${pkgs.coreutils}/bin/rm -f "$override"
+        fi
+      fi
+    fi
+    case "$1" in
+      off)
+        : > "$idle"
+        if ${brightnessctl} -d "$device" set 0 >/dev/null 2>&1; then
+          printf '0\n' > "$last"
+        fi
+        exit 0
+        ;;
+      restore)
+        ${pkgs.coreutils}/bin/rm -f "$idle"
+        ;;
+    esac
+    if [ "$1" != off ] && [ ! -e "$idle" ]; then
+      if [ -e "$override" ]; then
+        printf '%s\n' "$current" > "$last"
+        exit 0
+      fi
+      screen=$(${brightnessctl} -d intel_backlight get 2>/dev/null) || exit 0
+      maximum=$(${brightnessctl} -d intel_backlight max 2>/dev/null) || exit 0
+      [ "$maximum" -gt 0 ] || exit 0
+      percent=$((screen * 100 / maximum))
+      if [ "$percent" -le 33 ]; then level=2
+      elif [ "$percent" -le 66 ]; then level=1
+      else level=0
+      fi
+      if [ "$current" -ne "$level" ]; then
+        ${brightnessctl} -d "$device" set "$level" >/dev/null || exit 1
+      fi
+      printf '%s\n' "$level" > "$last"
+    fi
+  '';
   toggle-dim = lib.getExe (
     pkgs.writeShellScriptBin "toggle-dim" ''
       STATE_FILE="/tmp/brightnessctl-saved"
@@ -73,6 +122,11 @@ in {
         };
         listener = [
           {
+            timeout = 30;
+            on-timeout = "${keyboard-backlight} off";
+            on-resume = "${keyboard-backlight} restore";
+          }
+          {
             timeout = 30 * 9; # Dim after 4.5 minutes.
             on-timeout = "${toggle-dim}";
             on-resume = "${toggle-dim} --reset";
@@ -86,6 +140,25 @@ in {
             on-timeout = "${systemctl} hybrid-sleep";
           }
         ];
+      };
+    };
+
+    systemd.user.services.keyboard-backlight = {
+      Unit = {
+        Description = "Adjust keyboard backlight to screen brightness";
+        After = ["hypridle.service" "hyprland-session.target"];
+        PartOf = ["hyprland-session.target"];
+      };
+      Install.WantedBy = ["hyprland-session.target"];
+      Service = {
+        ExecStart = pkgs.writeShellScript "keyboard-backlight-monitor" ''
+          while true; do
+            ${keyboard-backlight} sync
+            ${pkgs.coreutils}/bin/sleep 5
+          done
+        '';
+        ExecStopPost = "${pkgs.coreutils}/bin/rm -f %t/keyboard-backlight-idle %t/keyboard-backlight-last";
+        Restart = "on-failure";
       };
     };
 

@@ -1,7 +1,6 @@
 # Hyprland settings remain Nix data; Home Manager generates hyprland.lua.
 {
-  inputs,
-  pkgs,
+  hyprlandPackage,
   lib,
   config,
   ...
@@ -27,7 +26,7 @@ in
   config = lib.mkIf config.hyprland-hm-config.enable {
     wayland.windowManager.hyprland = {
       enable = true;
-      package = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+      package = hyprlandPackage;
       # NixOS provides the portal from the matching Hyprland input.  Avoid Home
       # Manager's legacy `hyprland` argument override, which unstable XDPH no
       # longer accepts.

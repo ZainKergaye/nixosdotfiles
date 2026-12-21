@@ -1,13 +1,23 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
 {
   imports = [
     ./hardware-configuration.nix
+    ./vpn-shell.nix
     ../../system
   ];
+
+  # Lanzaboote signs the bootloader and boot entries with keys kept outside the Nix store.
+  boot.lanzaboote = {
+    enable = true;
+    pkiBundle = "/var/lib/sbctl";
+  };
+  boot.loader.systemd-boot.enable = lib.mkForce false;
+  environment.systemPackages = [ pkgs.sbctl ];
 
   boot.kernelParams = [ "acpi_backlight=native" ]; # DEP: Fix this
 

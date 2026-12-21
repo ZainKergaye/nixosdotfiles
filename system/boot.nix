@@ -14,10 +14,10 @@
     # initrd.verbose = false;
     plymouth = {
       enable = true;
-      theme = "hexagon_alt";
+      theme = "red_loader";
       themePackages = with pkgs; [
         (adi1090x-plymouth-themes.override {
-          selected_themes = ["hexagon_alt"];
+          selected_themes = ["red_loader"];
         })
       ];
     };

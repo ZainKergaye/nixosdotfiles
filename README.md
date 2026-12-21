@@ -60,3 +60,73 @@ sudo nixos-rebuild switch --flake .#asus
 ```
 
 These configurations contain machine-specific hardware, user, network, and SOPS settings. Review and adapt them before using them on another machine.
+
+## VPN in one terminal
+
+On the ThinkPad, run `vpn-shell` to open a shell with its own WireGuard
+connection. It asks for your sudo password and closes the connection when you
+exit the shell. You can also run one command, for example `vpn-shell ssh host`.
+The tunnel uses the existing WireGuard configuration: its allowed networks go
+through the VPN, while other traffic uses the regular connection. Stop the
+desktop VPN first, since both connections use the same WireGuard identity.
+
+## Secure Boot on the ThinkPad
+
+The ThinkPad is configured to use Lanzaboote and `sbctl`. Secure Boot is not
+active until you restore the keys, install and test the signed bootloader, and enroll
+those keys in the firmware. Before starting, have a working recovery USB, your
+LUKS passphrase, and a backup of your data. Keep the private keys in
+`/var/lib/sbctl` out of Git. An encrypted backup is stored at
+`secrets/secureboot-thinkpad.json`; back up the SOPS age identity offline.
+
+1. Make sure all files referenced by the flake are tracked by Git (new files can
+   be included with `git add -N <file>`). Restore the encrypted keys once, before
+   the first rebuild. Do not overwrite an existing key set: if either path exists,
+   stop and determine which keys the machine uses before proceeding.
+
+   ```sh
+   sudo test ! -e /var/lib/sbctl/keys && sudo test ! -e /var/lib/sbctl/GUID
+   sudo install -d -m 700 /var/lib/sbctl
+   SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt" \
+     nix shell .#nixosConfigurations.thinkpad.pkgs.sops -c bash -o pipefail -c \
+       'sops --decrypt --input-type json --output-type binary secrets/secureboot-thinkpad.json | sudo tar --no-same-owner --keep-old-files -xf - -C /var/lib/sbctl'
+   ```
+
+   Run the first line separately and proceed only if it succeeds. The encrypted
+   archive is a backup; Lanzaboote signs with the restored root-owned keys in
+   `/var/lib/sbctl`. If you rotate the keys, update the encrypted backup too.
+
+2. Install the signed boot files while Secure Boot is still disabled:
+
+   ```sh
+   sudo nixos-rebuild switch --flake .#thinkpad
+   sudo sbctl verify
+   ```
+
+   Confirm that the bootloader and the Lanzaboote EFI generation you intend to
+   boot are signed. Old systemd-boot files or separate kernel files may appear
+   unsigned; investigate any unexpected entries before proceeding. Reboot and
+   confirm that the new generation boots and unlocks the disk.
+
+3. Enter the ThinkPad firmware settings. Under Security → Secure Boot, enable
+   Secure Boot and select **Reset to Setup Mode**, then save with F10. Do not
+   select **Clear All Secure Boot Keys**, which also removes the revocation
+   database. Boot back into NixOS and confirm `sudo sbctl status` reports Setup
+   Mode enabled.
+
+4. Enroll the keys and reboot:
+
+   ```sh
+   sudo sbctl enroll-keys --microsoft
+   reboot
+   ```
+
+   Microsoft certificates are included for compatibility with firmware option
+   ROMs and Microsoft-signed boot media; this also trusts those certificates.
+   After reboot, check `bootctl status` and `sudo sbctl status` for Secure Boot
+   enabled, and run `sudo sbctl verify` again. If the machine cannot boot, use
+   firmware settings to disable Secure Boot and recover from your USB.
+
+See the upstream [preparation](https://github.com/nix-community/lanzaboote/blob/v1.2.0/docs/getting-started/prepare-your-system.md)
+and [ThinkPad enrollment](https://github.com/nix-community/lanzaboote/blob/v1.2.0/docs/getting-started/enable-secure-boot.md)
+guides for details.

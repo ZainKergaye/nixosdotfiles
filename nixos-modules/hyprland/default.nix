@@ -3,6 +3,7 @@
   pkgs,
   lib,
   inputs,
+  hyprlandPackage,
   config,
   ...
 }: {
@@ -116,7 +117,7 @@
 
     programs.hyprland = {
       enable = true;
-      package = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+      package = hyprlandPackage;
       # The unstable portal is already added to `xdg.portal.extraPortals` above.
       # Disable the module's legacy `hyprland` argument override: current XDPH
       # takes `hyprlang` instead.

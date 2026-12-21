@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "nixpkgs/nixos-unstable";
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.2.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     nix-colors.url = "github:misterio77/nix-colors";
     nixvim-custom.url = "github:ZainKergaye/nixvim_dotfiles";
     fingerprint-sensor.url = "github:ahbnr/nixos-06cb-009a-fingerprint-sensor?ref=3678b193efa1e06aab86058aecee18ddaa8878d2";
@@ -54,6 +58,22 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       lib = nixpkgs.lib;
+      # libinput 1.33.0 can abort on hovering contacts after palm detection.
+      # Remove this override once the pinned nixpkgs provides 1.33.1 or newer.
+      fixedLibinput = pkgs.libinput.overrideAttrs (_old: {
+        version = "1.33.1";
+        src = pkgs.fetchzip {
+          url = "https://gitlab.freedesktop.org/libinput/libinput/-/archive/1.33.1/libinput-1.33.1.tar.gz";
+          hash = "sha256-LwAxnx+/nnWavsEXnmYxHkxHukm/wvupmS5enK2ShaA=";
+        };
+      });
+      fixedAquamarine = inputs.hyprland.inputs.aquamarine.packages.${system}.aquamarine.override {
+        libinput = fixedLibinput;
+      };
+      hyprlandPackage = inputs.hyprland.packages.${system}.hyprland.override {
+        libinput = fixedLibinput;
+        aquamarine = fixedAquamarine;
+      };
       mkHost =
         hostName: headless: extraModules:
         lib.nixosSystem {
@@ -64,6 +84,7 @@
               lib
               headless
               hostName
+              hyprlandPackage
               ;
           };
           modules = [
@@ -73,7 +94,7 @@
             inputs.sops-nix.nixosModules.sops
             home-manager.nixosModules.home-manager
             {
-              home-manager.extraSpecialArgs = { inherit inputs headless hostName; };
+              home-manager.extraSpecialArgs = { inherit inputs headless hostName hyprlandPackage; };
               networking.hostName = hostName;
               home-manager.useGlobalPkgs = true;
               home-manager.useUserPackages = true;
@@ -86,6 +107,7 @@
     {
       nixosConfigurations.thinkpad = mkHost "thinkpad" false [
         #./modules/hyprland
+        inputs.lanzaboote.nixosModules.lanzaboote
         inputs.nixos-hardware.nixosModules.lenovo-thinkpad-t480
         inputs.fingerprint-sensor.nixosModules."06cb-009a-fingerprint-sensor"
       ];
@@ -96,7 +118,7 @@
       homeConfigurations.khabib = home-manager.lib.homeManagerConfiguration {
         # standalone home-manager config for non nixos hosts
         inherit pkgs;
-        extraSpecialArgs = { inherit inputs; };
+        extraSpecialArgs = { inherit inputs hyprlandPackage; };
         modules = [
           ./home.nix
         ];

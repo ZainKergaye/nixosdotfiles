@@ -8,6 +8,10 @@
     "video"
     "dialout"
   ]; # disk for rpi-imager
+  # Allow the logged-in video group to control the ThinkPad keyboard backlight.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="leds", KERNEL=="tpacpi::kbd_backlight", RUN+="${pkgs.coreutils}/bin/chgrp video /sys/class/leds/%k/brightness", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys/class/leds/%k/brightness"
+  '';
   # user group dialout for rw to serial ports
   # vbox users for vbox to usb devices
 
