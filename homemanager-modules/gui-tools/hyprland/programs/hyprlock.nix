@@ -34,8 +34,16 @@
           auth = {
             "fingerprint:enabled" = true;
             "fingerprint:ready_message" = "Scan fingerprint";
-            # Pause after five minutes without activity; 0 keeps scanning indefinitely.
-            "fingerprint:inactive_timeout" = 300;
+            # libfprint's default temperature model takes about three times as
+            # long to cool as to heat. Short cycles reduce thermal shutdowns
+            # while limiting how long a scan is unavailable at the lock screen.
+            "fingerprint:inactive_timeout" = 0;
+            "fingerprint:scan_duration" = 15;
+            "fingerprint:cooldown_duration" = 45;
+            # An unknown error may indicate that the reader is already hot.
+            "fingerprint:error_cooldown_duration" = 240;
+            # Retry a reader that is still reconnecting after suspend.
+            "fingerprint:reconnect_delay" = 2;
           };
 
           animations = [

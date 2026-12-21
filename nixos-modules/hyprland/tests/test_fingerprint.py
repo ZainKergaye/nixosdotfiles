@@ -49,9 +49,11 @@ class Manager(ServiceInterface):
 
 
 class Device(ServiceInterface):
-    def __init__(self, *, delay_claim=False, delay_start=False):
+    def __init__(self, *, delay_claim=False, delay_start=False, claim_failures=0, start_failures=0):
         super().__init__("net.reactivated.Fprint.Device")
         self.claims = self.starts = self.stops = self.releases = 0
+        self.claim_failures = claim_failures
+        self.start_failures = start_failures
         self.claim_gate = asyncio.Event()
         self.start_gate = asyncio.Event()
         if not delay_claim:
@@ -94,11 +96,16 @@ async def wait_for(description, predicate, timeout=10):
 
 
 class Scenario:
-    def __init__(self, root, base_env, hyprlock, *, inactive_timeout=0, **device_options):
+    def __init__(self, root, base_env, hyprlock, *, inactive_timeout=0, scan_duration=0,
+                 cooldown_duration=0, error_cooldown_duration=0, reconnect_delay=0, **device_options):
         self.root = root
         self.env = base_env.copy()
         self.hyprlock = hyprlock
         self.timeout = inactive_timeout
+        self.scan_duration = scan_duration
+        self.cooldown_duration = cooldown_duration
+        self.error_cooldown_duration = error_cooldown_duration
+        self.reconnect_delay = reconnect_delay
         self.no_prints = device_options.pop("no_prints", False)
         self.device = Device(**device_options)
         self.login = Login()
@@ -118,14 +125,23 @@ class Scenario:
             raise RuntimeError(f"Private D-Bus failed to start: {(await self.daemon.stderr.read()).decode()}")
         self.bus = await MessageBus(bus_address=address).connect()
 
-        def reject_without_enrollment(message):
+        def reject_simulated_failure(message):
             if (self.no_prints and message.message_type == MessageType.METHOD_CALL
                     and message.interface == "net.reactivated.Fprint.Device" and message.member == "VerifyStart"):
                 self.device.starts += 1
                 return Message.new_error(message, "net.reactivated.Fprint.Error.NoEnrolledPrints", "No fingerprints enrolled")
+            if message.message_type == MessageType.METHOD_CALL and message.interface == "net.reactivated.Fprint.Device":
+                if message.member == "Claim" and self.device.claim_failures:
+                    self.device.claims += 1
+                    self.device.claim_failures -= 1
+                    return Message.new_error(message, "net.reactivated.Fprint.Error.AlreadyInUse", "Reader not ready")
+                if message.member == "VerifyStart" and self.device.start_failures:
+                    self.device.starts += 1
+                    self.device.start_failures -= 1
+                    return Message.new_error(message, "net.reactivated.Fprint.Error.Internal", "Reader not ready")
             return False
 
-        self.bus.add_message_handler(reject_without_enrollment)
+        self.bus.add_message_handler(reject_simulated_failure)
         await self.bus.request_name("net.reactivated.Fprint")
         await self.bus.request_name("org.freedesktop.login1")
         self.bus.export("/net/reactivated/Fprint/Device/0", self.device)
@@ -143,6 +159,10 @@ auth {{
   fingerprint {{
     enabled = true
     inactive_timeout = {self.timeout}
+    scan_duration = {self.scan_duration}
+    cooldown_duration = {self.cooldown_duration}
+    error_cooldown_duration = {self.error_cooldown_duration}
+    reconnect_delay = {self.reconnect_delay}
     ready_message = Scan fingerprint
   }}
 }}
@@ -219,7 +239,7 @@ async def recovery_and_idle(root, env, hyprlock):
 
 
 async def failed_attempt_limit(root, env, hyprlock):
-    async with Scenario(root, env, hyprlock) as test:
+    async with Scenario(root, env, hyprlock, scan_duration=5, cooldown_duration=2) as test:
         d = test.device
         await test.start(1)
         await test.mismatch(2)
@@ -229,10 +249,13 @@ async def failed_attempt_limit(root, env, hyprlock):
         await test.mismatch(5)
         await test.mismatch()
         await test.activity()
-        await asyncio.sleep(1)
+        test.login.PrepareForSleep(True)
+        await asyncio.sleep(0.2)
+        test.login.PrepareForSleep(False)
+        await asyncio.sleep(3)
         assert d.starts == 5, "Failed-attempt limit was lost during recovery"
         assert test.locker.returncode is None, "A failed scan must not unlock"
-    print("PASS: four failed fingerprints remain limited across recovery")
+    print("PASS: four failed fingerprints remain limited across recovery, cycling and wake")
 
 
 async def bounded_errors(root, env, hyprlock):
@@ -308,6 +331,134 @@ async def sleep_and_wake(root, env, hyprlock):
     print("PASS: suspend releases the reader and wake restarts verification")
 
 
+async def wake_before_pending_reply(root, env, hyprlock, *, operation):
+    options = {"delay_claim": operation == "Claim", "delay_start": operation == "VerifyStart"}
+    async with Scenario(root, env, hyprlock, **options) as test:
+        d = test.device
+        await wait_for(operation, lambda: d.claims == 1 if operation == "Claim" else d.starts == 1)
+        test.login.PrepareForSleep(True)
+        await asyncio.sleep(0.2)
+        test.login.PrepareForSleep(False)
+        await asyncio.sleep(0.2)
+        assert d.releases == 0, "Cannot release the reader while an operation is pending"
+        (d.claim_gate if operation == "Claim" else d.start_gate).set()
+        await test.start(1)
+        d.VerifyStatus("verify-match", True)
+        await asyncio.wait_for(test.locker.wait(), timeout=10)
+        assert test.locker.returncode == 0
+    print(f"PASS: wake during pending {operation} still accepts a verified fingerprint")
+
+
+async def automatic_cycling(root, env, hyprlock):
+    async with Scenario(root, env, hyprlock, scan_duration=2, cooldown_duration=2) as test:
+        d = test.device
+        await test.start(1)
+        # Finger activity must not extend the fixed thermal deadline.
+        await asyncio.sleep(1.2)
+        d.VerifyStatus("verify-retry-scan", False)
+        await wait_for("scheduled cooling", lambda: d.releases == 1)
+        await test.activity()
+        await test.start(2)
+        await wait_for("second scheduled cooling", lambda: d.releases == 2)
+        await test.activity()
+        assert d.starts == 2, "Repeated input must respect the accumulated cooldown"
+        await test.start(3)
+        assert test.locker.returncode is None
+    print("PASS: cycling, one responsive scan on activity and bounded cooling")
+
+
+async def wake_from_scheduled_cooldown(root, env, hyprlock):
+    async with Scenario(root, env, hyprlock, scan_duration=1, cooldown_duration=8) as test:
+        d = test.device
+        await test.start(1)
+        await wait_for("scheduled cooling", lambda: d.releases == 1)
+        test.login.PrepareForSleep(True)
+        await asyncio.sleep(0.2)
+        test.login.PrepareForSleep(False)
+        await asyncio.wait_for(test.start(2), timeout=3)
+        assert test.locker.returncode is None
+    print("PASS: wake re-arms a reader in scheduled cooling")
+
+
+async def wake_from_idle_pause(root, env, hyprlock):
+    async with Scenario(root, env, hyprlock, inactive_timeout=1) as test:
+        d = test.device
+        await test.start(1)
+        await wait_for("inactivity pause", lambda: d.releases == 1)
+        test.login.PrepareForSleep(True)
+        await asyncio.sleep(0.2)
+        test.login.PrepareForSleep(False)
+        await test.start(2)
+    print("PASS: wake re-arms a reader paused by inactivity")
+
+
+async def error_cooldown_and_wake(root, env, hyprlock):
+    async with Scenario(root, env, hyprlock, error_cooldown_duration=3) as test:
+        d = test.device
+        await test.start(1)
+        for next_start in (2, 3, 4):
+            d.VerifyStatus("verify-unknown-error", True)
+            await test.start(next_start)
+        d.VerifyStatus("verify-unknown-error", True)
+        await wait_for("reader error cooldown", lambda: d.releases == 4)
+        await test.activity()
+        test.login.PrepareForSleep(True)
+        await asyncio.sleep(0.2)
+        test.login.PrepareForSleep(False)
+        await asyncio.sleep(0.5)
+        assert d.starts == 4, "Wake must not bypass a possible thermal shutdown"
+        await test.start(5)
+        assert test.locker.returncode is None
+    print("PASS: repeated reader errors cool down and recover without a wake bypass")
+
+
+async def wake_after_disconnect(root, env, hyprlock):
+    async with Scenario(root, env, hyprlock) as test:
+        d = test.device
+        await test.start(1)
+        d.VerifyStatus("verify-disconnected", True)
+        await wait_for("disconnect cleanup", lambda: d.releases == 1)
+        test.login.PrepareForSleep(True)
+        await asyncio.sleep(0.2)
+        test.login.PrepareForSleep(False)
+        await test.start(2)
+    print("PASS: wake retries a disconnected reader")
+
+
+async def reconnect_after_wake(root, env, hyprlock, *, operation):
+    async with Scenario(root, env, hyprlock, reconnect_delay=1) as test:
+        d = test.device
+        await test.start(1)
+        test.login.PrepareForSleep(True)
+        await wait_for("sleep cleanup", lambda: d.releases == 1)
+        if operation == "Claim":
+            d.claim_failures = 1
+        else:
+            d.start_failures = 1
+        test.login.PrepareForSleep(False)
+        if operation == "Claim":
+            await wait_for("failed wake claim and retry", lambda: d.claims >= 3)
+            await test.start(2)
+        else:
+            await test.start(2)
+            await test.start(3)
+        assert test.locker.returncode is None
+    print(f"PASS: a temporary {operation} failure after wake is retried")
+
+
+async def cooldown_during_pending_start(root, env, hyprlock):
+    async with Scenario(root, env, hyprlock, scan_duration=1, cooldown_duration=1,
+                        delay_start=True) as test:
+        d = test.device
+        await test.start(1)
+        await asyncio.sleep(1.3)
+        assert d.releases == 0, "Cannot release while VerifyStart is pending"
+        d.start_gate.set()
+        await wait_for("cooldown cleanup after pending start", lambda: d.releases == 1)
+        await test.start(2)
+    print("PASS: cooldown waits for a pending VerifyStart reply before releasing")
+
+
 async def activity_extends_timeout(root, env, hyprlock):
     async with Scenario(root, env, hyprlock, inactive_timeout=2) as test:
         await test.start(1)
@@ -331,11 +482,14 @@ async def scan_extends_timeout(root, env, hyprlock):
 
 
 async def no_enrollment(root, env, hyprlock):
-    async with Scenario(root, env, hyprlock, no_prints=True) as test:
+    async with Scenario(root, env, hyprlock, no_prints=True, reconnect_delay=1) as test:
         await test.start(1)
         await wait_for("unavailable reader cleanup", lambda: test.device.releases == 1)
         await test.activity()
-        await asyncio.sleep(0.7)
+        test.login.PrepareForSleep(True)
+        await asyncio.sleep(0.2)
+        test.login.PrepareForSleep(False)
+        await asyncio.sleep(1.5)
         assert test.device.starts == 1 and test.locker.returncode is None
     print("PASS: no enrollment releases the reader and does not repeatedly retry")
 
@@ -372,6 +526,16 @@ async def main(hyprlock):
                 await status_before_start_reply(root, env, hyprlock, status="verify-no-match")
                 await status_before_start_reply(root, env, hyprlock, status="verify-unknown-error")
                 await sleep_and_wake(root, env, hyprlock)
+                await wake_before_pending_reply(root, env, hyprlock, operation="Claim")
+                await wake_before_pending_reply(root, env, hyprlock, operation="VerifyStart")
+                await automatic_cycling(root, env, hyprlock)
+                await wake_from_scheduled_cooldown(root, env, hyprlock)
+                await wake_from_idle_pause(root, env, hyprlock)
+                await error_cooldown_and_wake(root, env, hyprlock)
+                await wake_after_disconnect(root, env, hyprlock)
+                await reconnect_after_wake(root, env, hyprlock, operation="Claim")
+                await reconnect_after_wake(root, env, hyprlock, operation="VerifyStart")
+                await cooldown_during_pending_start(root, env, hyprlock)
                 await activity_extends_timeout(root, env, hyprlock)
                 await scan_extends_timeout(root, env, hyprlock)
                 await no_enrollment(root, env, hyprlock)

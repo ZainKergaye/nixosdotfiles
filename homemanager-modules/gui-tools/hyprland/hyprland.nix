@@ -6,6 +6,9 @@
   config,
   ...
 }:
+let
+  authBorderColor = "rgb(${config.colorScheme.palette.base09})";
+in
 {
   imports = [
     ./hyprbinds.nix
@@ -51,6 +54,8 @@
             };
           };
           misc.key_press_enables_dpms = true;
+          # Follow activation requests, such as opening a link in the browser.
+          misc.focus_on_activate = true;
           dwindle.preserve_split = true;
           dwindle.force_split = 2;
           animations.enabled = true;
@@ -338,13 +343,17 @@
             center = true;
           }
           {
-            match.class = "^org.gnupg.pinentry-qt$";
+            name = "auth-pinentry";
+            match.class = "^(org[.]gnupg[.]pinentry-qt|[.]?pinentry-qt(-wrapped)?)$";
+            border_color = authBorderColor;
             dim_around = true;
             stay_focused = true;
           }
           {
             # Polkit and common graphical passphrase helpers only show authentication dialogs.
+            name = "auth-agents";
             match.class = "^(hyprpolkitagent|pinentry-gtk-2|pinentry-gnome3|[Ss]sh-askpass|org[.]gnome[.]keyring[.]SystemPrompter)$";
+            border_color = authBorderColor;
             float = true;
             center = true;
             dim_around = true;
@@ -352,7 +361,9 @@
           }
           {
             # NetworkManager's Wi-Fi, wired 802.1X and mobile credential dialogs.
+            name = "auth-network";
             match.title = "^(Wi-Fi Network Authentication Required|Connect to Hidden Wi-Fi Network|Create New Wi-Fi Network|802[.]1X authentication|Mobile broadband network password|SIM (PIN|PUK) unlock required)$";
+            border_color = authBorderColor;
             float = true;
             center = true;
             dim_around = true;
@@ -360,8 +371,10 @@
           }
           {
             # VPN plugins can choose their own password-dialog title.
+            name = "auth-vpn";
             match.class = "^([.]?nm-applet(-wrapped)?|org[.]freedesktop[.]network-manager-applet)$";
             match.title = ".*([Aa]uthentication|[Pp]assword|[Pp]assphrase|[Pp][Ii][Nn]|[Pp][Uu][Kk]|[Ss]ecret).*";
+            border_color = authBorderColor;
             float = true;
             center = true;
             dim_around = true;

@@ -6,10 +6,9 @@
   ...
 }:
 let
-  dotfilesDir = "/home/${config.variables.username}/.dotfiles";
+  dotfilesDir = "/home/${config.variables.username}/Documents/nixosdotfiles";
   myAliases = {
     la = "ls -la";
-    update = "nix flake update --flake /home/${config.variables.username}/.dotfiles/.";
     upgrade = lib.getExe (
       pkgs.writeShellScriptBin "upgrade" ''
         NIXOS_LABEL_VERSION="$(

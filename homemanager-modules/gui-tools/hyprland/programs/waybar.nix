@@ -94,14 +94,14 @@ let
         if [ "$state" = activating ] || [ "$state" = deactivating ] || [ "$state" = reloading ]; then
           notify-send "WireGuard" "The VPN is already changing state." || true
         elif [ "$state" = active ]; then
-          if ! systemctl stop "$service"; then
+          if ! env -u SHELL /run/wrappers/bin/pkexec ${lib.getExe' pkgs.systemd "systemctl"} stop "$service"; then
             notify-send -u critical "WireGuard" "Could not stop the VPN service. Check its systemd status." || true
           fi
         elif interface_exists; then
-          if ! /run/wrappers/bin/pkexec ${lib.getExe wireguardManualStop}; then
+          if ! env -u SHELL /run/wrappers/bin/pkexec ${lib.getExe wireguardManualStop}; then
             notify-send -u critical "WireGuard" "Could not stop the manually started VPN." || true
           fi
-        elif ! systemctl start "$service"; then
+        elif ! env -u SHELL /run/wrappers/bin/pkexec ${lib.getExe' pkgs.systemd "systemctl"} start "$service"; then
           notify-send -u critical "WireGuard" "Could not start the VPN service. Check its systemd status." || true
         fi
       }
