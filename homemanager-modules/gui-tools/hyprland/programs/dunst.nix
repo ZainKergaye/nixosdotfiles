@@ -1,9 +1,21 @@
 {
   config,
   lib,
+  pkgs,
+  hyprlandPackage,
   ...
 }: let
   palette = config.colorScheme.palette;
+  inherit (import ../lua.nix { inherit lib; }) bindWith exec;
+
+  # Touched by pass-through middle/right-click binds so notify-focus can tell a
+  # dismissal apart from a left click on notifications without actions (dunst
+  # reports both as "dismissed by user").
+  dismissMarker = "\${XDG_RUNTIME_DIR}/notify-focus-dismiss";
+  touchDismissMarker = button:
+    bindWith {non_consuming = true;} button
+    (exec "${pkgs.coreutils}/bin/touch ${dismissMarker}");
+  python = pkgs.python3.withPackages (ps: [ps.jeepney]);
 in {
   config = lib.mkIf config.hyprland-hm-config.enable {
     services.dunst = {
@@ -37,6 +49,13 @@ in {
           enable_recursive_icon_lookup = true;
           icon_theme = "Papirus-Dark, Papirus, Adwaita";
           icon_position = "right";
+
+          # Left click opens whatever sent the notification: dunst invokes its
+          # default action and notify-focus raises the sender's window.
+          # Right click dismisses one, middle click dismisses all.
+          mouse_left_click = "do_action, close_current";
+          mouse_middle_click = "close_all";
+          mouse_right_click = "close_current";
         };
 
         urgency_low = {
@@ -61,5 +80,30 @@ in {
         };
       };
     };
+
+    systemd.user.services.notify-focus = {
+      Unit = {
+        Description = "Focus the sender of a clicked notification";
+        After = ["graphical-session.target"];
+        PartOf = ["graphical-session.target"];
+      };
+      Install.WantedBy = ["graphical-session.target"];
+      Service = {
+        ExecStart = lib.concatStringsSep " " [
+          (lib.getExe python)
+          "${./dunst/notify-focus.py}"
+          "--hyprctl ${lib.getExe' hyprlandPackage "hyprctl"}"
+          "--tmux ${lib.getExe pkgs.tmux}"
+          "--marker %t/notify-focus-dismiss"
+        ];
+        Restart = "always";
+        RestartSec = 2;
+      };
+    };
+
+    wayland.windowManager.hyprland.settings.bind = [
+      (touchDismissMarker "mouse:273")
+      (touchDismissMarker "mouse:274")
+    ];
   };
 }
