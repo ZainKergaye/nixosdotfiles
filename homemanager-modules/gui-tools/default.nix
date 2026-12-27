@@ -52,7 +52,9 @@ in
       #skewl
       kicad
       paradevWithSandboxPath
-			codex
+      codex
+      claude-code
+      claude-monitor
     ];
 
   xdg = {
