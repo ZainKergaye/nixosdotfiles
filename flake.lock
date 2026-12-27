@@ -738,11 +738,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797834239,
-        "narHash": "sha256-hvE2en1krhc/mbZngAExYJSSVJxjLZHHY0GN1slaw2Y=",
+        "lastModified": 1798349671,
+        "narHash": "sha256-85W11igcrjFEtbOHICEOvlv4RFwhq7scrPeNEfOVk/c=",
         "owner": "ZainKergayeProjects",
         "repo": "paradev",
-        "rev": "4e67fc839ff466453c818afc373cf0e788a6c603",
+        "rev": "4eb28bd8930a7dc5a922718404dd44a0bf52471b",
         "type": "github"
       },
       "original": {

@@ -43,7 +43,9 @@ let
     ];
     text = ''
       if [ "''${1:-}" != --setup ]; then
-        exec /run/wrappers/bin/sudo --preserve-env=TERM,COLORTERM,DISPLAY,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS -- "$0" --setup "$@"
+        # Pass the resolved store path so it matches the NOPASSWD rule below.
+        # The variables the old --preserve-env list carried are kept by env_keep.
+        exec /run/wrappers/bin/sudo -- "$(readlink -f "$0")" --setup "$@"
       fi
       shift
       exec ${lib.getExe pkgs.python3} ${./vpn-shell.py} \
@@ -53,4 +55,23 @@ let
 in
 {
   environment.systemPackages = [ vpnShell ];
+
+  # Let vpn-shell start without a password (so agents can use it). The rule
+  # covers only this script, and the script runs the user's command as the
+  # user, not as root. No SETENV: that would let callers set PYTHONPATH and
+  # run code in the root Python process.
+  security.sudo.extraRules = [
+    {
+      users = [ "khabib" ];
+      commands = [
+        {
+          command = "${vpnShell}/bin/vpn-shell";
+          options = [ "NOPASSWD" ];
+        }
+      ];
+    }
+  ];
+  security.sudo.extraConfig = ''
+    Defaults!${vpnShell}/bin/vpn-shell env_keep += "TERM COLORTERM DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS"
+  '';
 }
