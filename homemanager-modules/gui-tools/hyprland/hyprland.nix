@@ -7,6 +7,12 @@
 }:
 let
   authBorderColor = "rgb(${config.colorScheme.palette.base09})";
+  fileChooser = {
+    float = true;
+    center = true;
+    size = "monitor_w*0.55 monitor_h*0.70";
+    border_color = "rgb(${config.colorScheme.palette.base0C})";
+  };
 in
 {
   imports = [
@@ -293,16 +299,15 @@ in
             match.tag = "op60";
             opacity = "0.6 0.6";
           }
-          {
-            match.title = "^Open File$";
-            float = true;
-            center = true;
-          }
-          {
-            match.title = "^Save File$";
-            float = true;
-            center = true;
-          }
+          (fileChooser // {
+            name = "file-chooser-portal";
+            match.class = "^hyprland-file-picker$";
+          })
+          # Applications that bypass the portal use their own window class.
+          (fileChooser // {
+            name = "file-chooser";
+            match.initial_title = "^(Open( Files?)?|Save( File)?( As)?|File Upload|Upload Files?|Choose Files?( to Upload)?|Select Files?( to Upload)?|Enter name of file to save to)(…|[.]{3})?$";
+          })
           {
             match.title = "^annotate_toolbar$";
             float = true;
