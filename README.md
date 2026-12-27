@@ -70,6 +70,14 @@ The tunnel uses the existing WireGuard configuration: its allowed networks go
 through the VPN, while other traffic uses the regular connection. Stop the
 desktop VPN first, since both connections use the same WireGuard identity.
 
+For the University of Utah, run `vpn-shell --uofu` from a graphical session
+or prefix a single command, for example `vpn-shell --uofu ssh user@host`.
+After sudo, sign in with your uNID and complete Duo in the login window.
+This uses [CHPC's Linux setup](https://www.chpc.utah.edu/documentation/software/vpn.php)
+with OpenConnect and GlobalProtect at `vpn.utah.edu`. The VPN routes and DNS
+apply only to that shell and its children. Exiting the shell or finishing
+the command disconnects the tunnel.
+
 ## Secure Boot on the ThinkPad
 
 The ThinkPad is configured to use Lanzaboote and `sbctl`. Secure Boot is not
