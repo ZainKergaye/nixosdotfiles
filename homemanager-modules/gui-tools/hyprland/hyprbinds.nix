@@ -7,6 +7,14 @@ let
     modBindRepeat
     ;
   screenshotDir = "/home/${config.variables.username}/Pictures/Screenshots";
+  # Set one opacity tag and clear the others, so the latest choice always wins.
+  setOpacity =
+    selected:
+    "function() "
+    + lib.concatMapStrings (
+      tag: ''hl.dispatch(hl.dsp.window.tag({ tag = "${if tag == selected then "+" else "-"}${tag}" })) ''
+    ) [ "op100" "op80" "op60" ]
+    + "end";
   workspaceBinds = builtins.concatLists (
     builtins.genList (
       x:
@@ -55,9 +63,9 @@ in
       (modBind "V" "hl.dsp.window.float()")
       (modBind "F" "hl.dsp.window.fullscreen()")
       (modBind "T" "hl.dsp.window.pin()")
-      (modBind "CTRL + 1" ''hl.dsp.window.tag({ tag = "op100" })'')
-      (modBind "CTRL + 2" ''hl.dsp.window.tag({ tag = "op80" })'')
-      (modBind "CTRL + 3" ''hl.dsp.window.tag({ tag = "op60" })'')
+      (modBind "CTRL + 1" (setOpacity "op100"))
+      (modBind "CTRL + 2" (setOpacity "op80"))
+      (modBind "CTRL + 3" (setOpacity "op60"))
       (modBind "CTRL + I" ''hl.dsp.workspace.toggle_special("magic")'')
       (modBind "CTRL + SHIFT + I" ''hl.dsp.window.move({ workspace = "special:magic" })'')
       (modBind "CTRL + O" ''hl.dsp.workspace.toggle_special("hidden")'')

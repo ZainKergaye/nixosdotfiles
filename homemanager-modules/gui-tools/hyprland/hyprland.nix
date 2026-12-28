@@ -10,9 +10,32 @@ let
   fileChooser = {
     float = true;
     center = true;
-    size = "monitor_w*0.55 monitor_h*0.70";
+    # Scale with small screens, but stay a sensible size on the ultrawide.
+    size = "min(monitor_w*0.55,1100) min(monitor_h*0.70,800)";
     border_color = "rgb(${config.colorScheme.palette.base0C})";
   };
+  # Installed applications that can open their own file dialogs instead of using the portal.
+  fileChooserApps = lib.concatStringsSep "|" [
+    "xdg-desktop-portal-gtk"
+    "chromium-browser"
+    "superset"
+    "vesktop"
+    "zoom"
+    "zotero"
+    "vlc"
+    "org[.]gnome[.](Evince|Loupe)"
+    "org[.]inkscape[.]Inkscape"
+    "(libreoffice|soffice).*"
+    "prusa-?slicer"
+    "bambu-?studio"
+    "(org[.]freecad[.])?freecad"
+    "(org[.]kicad[.])?(kicad|eeschema|pcbnew|gerbview|bitmap2component|pcb_?calculator)"
+    "(org[.]qbittorrent[.])?qbittorrent"
+    "p3x-onenote"
+    "mission-?planner"
+  ];
+  # Zoom's desktop file declares "zoom". Tolerate a longer name or trailing space too.
+  zoomClass = "^[Zz]oom( Workplace)? ?$";
 in
 {
   imports = [
@@ -306,40 +329,74 @@ in
           # Applications that bypass the portal use their own window class.
           (fileChooser // {
             name = "file-chooser";
+            match.class = "^(?i:${fileChooserApps})$";
             match.initial_title = "^(Open( Files?)?|Save( File)?( As)?|File Upload|Upload Files?|Choose Files?( to Upload)?|Select Files?( to Upload)?|Enter name of file to save to)(…|[.]{3})?$";
           })
           {
-            match.title = "^annotate_toolbar$";
+            # The phone and its toolbar share this class. Let the emulator size and position them.
+            # Match class, not initial_class, which is set too late to stop a tile-sized first configure.
+            name = "android-emulator";
+            match.class = "^Emulator$";
+            float = true;
+          }
+          {
+            # Meeting controls stay reachable from every workspace.
+            name = "zoom-controls";
+            match.class = zoomClass;
+            match.title = "^(annotate_toolbar|as_toolbar|zoom_linux_float_video_window)$";
             float = true;
             pin = true;
           }
           {
+            # This overlay covers the shared screen, so keep it on the workspace being shared.
+            name = "zoom-annotation";
+            match.class = zoomClass;
             match.title = "^Annotation - Zoom$";
             float = true;
-            pin = true;
             no_blur = true;
             opaque = true;
           }
           {
-            match.title = "^as_toolbar$";
-            float = true;
-            pin = true;
-          }
-          {
-            match.title = "^zoom_linux_float_video_window$";
-            float = true;
-            pin = true;
-          }
-          {
+            name = "screen-share-picker";
             match.title = "^Select what to share$";
             center = true;
             float = true;
-            size = "100 100";
           }
           {
-            match.title = "^Bluetooth Devices$";
+            name = "picture-in-picture";
+            match.title = "^[Pp]icture[- ]in[- ][Pp]icture$";
+            float = true;
+            keep_aspect_ratio = true;
+            move = "monitor_w-window_w-20 monitor_h-window_h-20";
+          }
+          {
+            # Opened from Waybar for a quick look, so leave the tiles alone.
+            name = "volume-mixer";
+            match.class = "^com[.]saivert[.]pwvucontrol$";
             center = true;
             float = true;
+            size = "min(monitor_w*0.50,900) min(monitor_h*0.60,650)";
+          }
+          {
+            name = "system-info";
+            match.class = "^hyprsysteminfo$";
+            center = true;
+            float = true;
+          }
+          {
+            name = "bluetooth-manager";
+            match.class = "^([.]?blueman-manager(-wrapped)?|org[.]blueman[.]Manager)$";
+            center = true;
+            float = true;
+          }
+          {
+            # U of U SSO and Duo. The helper's own 500x500 window is too small for them.
+            name = "vpn-sign-in";
+            match.class = "^[.]*gp-saml-gui(-wrapped)*$";
+            border_color = authBorderColor;
+            center = true;
+            float = true;
+            size = "min(monitor_w*0.60,800) min(monitor_h*0.80,850)";
           }
           {
             match.class = "^nm-connection-editor$";
@@ -371,7 +428,6 @@ in
             float = true;
             center = true;
             dim_around = true;
-            stay_focused = true;
           }
           {
             # VPN plugins can choose their own password-dialog title.
@@ -382,7 +438,6 @@ in
             float = true;
             center = true;
             dim_around = true;
-            stay_focused = true;
           }
         ];
       };
